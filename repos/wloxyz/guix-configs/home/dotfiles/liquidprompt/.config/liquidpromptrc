@@ -66,7 +66,8 @@ LP_USER_ALWAYS=0
 # Display the actual values of load/batteries along with their
 # corresponding marks. Set to 0 to only print the colored marks.
 # Defaults to 1 (display percentages)
-LP_PERCENTS_ALWAYS=1
+# LP_PERCENTS_ALWAYS=1 # old value
+LP_ALWAYS_DISPLAY_VALUES_AS_PERCENTS=1
 
 # Use the permissions feature and display a red ':' before the prompt to show
 # when you don't have write permission to the current directory.

@@ -1,3 +1,4 @@
+eval "$(starship init bash)"
 eval "$(direnv hook bash)"
 eval "$(zoxide init bash)"
 

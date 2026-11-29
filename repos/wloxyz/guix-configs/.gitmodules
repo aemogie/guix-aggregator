@@ -1,0 +1,3 @@
+[submodule "home/lib/gliver"]
+	path = home/lib/gliver
+	url = https://codeberg.org/ebeem/gliver

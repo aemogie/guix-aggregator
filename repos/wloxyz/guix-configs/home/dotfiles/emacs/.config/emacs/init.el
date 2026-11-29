@@ -2,8 +2,10 @@
 
 ;; options used in multiple locations throughout this config
 (setq guixp (fboundp 'guix-emacs-autoload-packages))
-(setq guix-src-dir "~/Documents/code/guix/")
+(setq guix-src-dir "~/Projects/guix/")
+(setq nonguix-src-dir "~/Projects/nonguix/")
 (setq user-font "New Heterodox Mono-12")
+(setq user-font-variable "EB Garamond-14")
 (setq meowp nil)
 
 ;; handle non-guix systems by installing a nice lil package manager
@@ -36,8 +38,10 @@
   :init
   (add-to-list 'default-frame-alist
                `(font . ,user-font))
-  :config
   (set-face-attribute 'default t :font user-font)
+  (set-face-attribute 'fixed-pitch nil :font user-font)
+  (set-face-attribute 'variable-pitch nil :font user-font-variable)
+  :config
   (if (boundp 'use-short-answers)
       (setq use-short-answers t)
     (advice-add #'yes-or-no-p :override #'y-or-n-p))
@@ -52,7 +56,15 @@
   (when (file-directory-p guix-src-dir)
     (load-file (concat guix-src-dir "/etc/copyright.el")))
   (setq copyright-names-regexp
-        (format "%s <%s>" user-full-name user-mail-address)))
+        (format "%s <%s>" user-full-name user-mail-address))
+  ;; modify the scratch buffer
+  (let ((file (concat user-emacs-directory "banner.txt")))
+    (when (file-exists-p file)
+      (setq initial-scratch-message
+            (with-temp-buffer
+              (insert-file-contents file)
+              (buffer-string)))))
+  (setq initial-major-mode 'org-mode))
 
 (use-package guix
   :when guixp
@@ -332,12 +344,9 @@
   (completion-category-overrides '((file (styles basic partial-completion)))))
 
 (use-package company
-  :hook (after-init . global-company-mode))
-
-(use-package company-lsp
-  :after company
-  :config
-  (push 'company-lsp company-backends))
+  :hook (after-init . global-company-mode)
+  :custom
+  (company-dabbrev-other-buffers t))
 
 ;; python stuff uncomment when messing about with it
 ;; (use-package company-jedi
@@ -380,6 +389,7 @@
   ;; Replace semi-char mode with emacs mode
   (advice-add 'eat-semi-char-mode :after 'eat-emacs-mode))
 
+(use-package elvish-mode)
 
 (use-package app-launcher
   :when guixp
@@ -475,17 +485,13 @@
 (use-package geiser-guile
   :after geiser
   :config
-  (add-to-list 'geiser-guile-load-path "."))
+  (add-to-list 'geiser-guile-load-path ".")
+  (add-to-list 'geiser-guile-load-path guix-src-dir)
+  (add-to-list 'geiser-guile-load-path nonguix-src-dir))
+(use-package geiser-hoot)
 (use-package flycheck-geiser
   :after geiser
   :hook (scheme-mode . flycheck-mode))
-
-;; (use-package arei
-;;   :custom
-;;   (geiser-mode-auto-p nil)
-;;   :bind (:map arei-mode-map
-;;          ("C-c  m" . mu4e)
-;;          ("C-c M M" . mu4e)))
 
 ;; common lisp
 (use-package sly
@@ -494,8 +500,6 @@
   :after sly)
 (use-package sly-macrostep
   :after sly)
-;; (use-package sly-package-inferred
-;;   :after sly) ; breaks when loading the sly repl
 
 ;;; org mode
 (use-package org
@@ -572,7 +576,14 @@
 
 (use-package markdown-mode
   :mode ("\\.md\\'" . markdown-mode)
-  :init (setq markdown-command "pandoc"))
+  :init
+  (setq markdown-command "pandoc")
+  (set-face-attribute 'markdown-inline-code-face nil :font user-font)
+  (set-face-attribute 'markdown-pre nil :font user-font)
+  (set-face-attribute 'markdown-language-keyword-face nil :font user-font)
+  :hook ((markdown-mode . variable-pitch-mode)
+         (markdown-view-mode . variable-pitch-mode)))
+
 
 ;; email
 ;;  https://macowners.club/posts/email-emacs-mu4e-macos/
@@ -710,7 +721,7 @@
                                dashboard-insert-init-info))
   :config
   (dashboard-setup-startup-hook)
-  (setq initial-buffer-choice (lambda () (get-buffer-create dashboard-buffer-name))))
+  (setq initial-buffer-choice 'dashboard-open))
 
 (use-package package
   :init
@@ -827,10 +838,6 @@
 
 (use-package 0x0)
 
-;; useless garbage
-(use-package elcord
-  :ensure nil)
-
 ;; OPTIONAL configuration
 (use-package gptel
   :ensure nil
@@ -844,6 +851,18 @@
                    :models '(ren-darkidol:latest ren-cavesofqwen:latest ren-eximius:latest)))
   (add-hook 'gptel-post-stream-hook 'gptel-auto-scroll)
   (add-hook 'gptel-post-response-functions 'gptel-end-of-response))
+
+;; lsp mode, evaluate versus eglot. i think i like the extra feedback.
+(use-package lsp-mode
+  :init
+  ;; set prefix for lsp-command-keymap (few alternatives - "C-l", "C-c l")
+  (setq lsp-keymap-prefix "C-c l")
+  :hook ((gdscript-mode . lsp)
+         ;; if you want which-key integration
+         (lsp-mode . lsp-enable-which-key-integration))
+  :commands lsp)
+(use-package lsp-ui :commands lsp-ui-mode)
+(use-package dap-mode)
 
 ;; optimizes emacs' garbage collection
 (use-package gcmh

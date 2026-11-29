@@ -17,10 +17,10 @@
 	     (gnu packages)
              ;; Import nonfree linux module.
              (nongnu packages linux)
+             (gnu packages hardware)
              (nongnu system linux-initrd)
              (gnu services containers)
              (gnu system accounts)
-             ;; (small-guix system accounts)
              (gnu system nss)
 	     ;; unified configuration for all machines
 	     (lib common))
@@ -34,18 +34,21 @@
   (timezone "America/New_York")
   (keyboard-layout (keyboard-layout "us"))
   (host-name "tower")
+  (issue wlo-common-issue)
 
   (groups wlo-common-groups)
   
   (users wlo-common-accounts)
 
-  (packages wlo-common-packages)
+  (packages (append (specifications->packages
+                     (list "rocm-smi-lib"))
+                    wlo-common-packages))
 
   (services
-   (cons* (service zram-device-service-type
-		   (zram-device-configuration
-		    (size "56G")
-		    (compression-algorithm 'zstd)))
+   (cons* ;; (service zram-device-service-type
+	  ;;          (zram-device-configuration
+	  ;;           (size "56G")
+	  ;;           (compression-algorithm 'zstd)))
 
           ;; ;; see: https://issues.guix.gnu.org/72740
           (service rootless-podman-service-type
@@ -64,8 +67,16 @@
   (bootloader
    (bootloader-configuration
     (bootloader grub-efi-bootloader)
+    (theme (grub-theme
+            (inherit (grub-theme))
+            (gfxmode '("1920x1080x32" "auto"))))
     (targets (list "/boot/efi"))
-    (keyboard-layout keyboard-layout)))
+    (keyboard-layout keyboard-layout)
+    (menu-entries
+     (list
+      (menu-entry
+       (label "Memtest86+")
+       (chain-loader #~(string-append "/@guix" #$memtest86+ "/lib/memtest86+/memtest.efi")))))))
 
   (mapped-devices
    (list (mapped-device

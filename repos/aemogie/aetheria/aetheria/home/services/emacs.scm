@@ -1,19 +1,22 @@
 (define-module (aetheria home services emacs)
   #:use-module ((ice-9 match) #:select (match-lambda))
   #:use-module ((srfi srfi-1) #:select (concatenate))
+  #:use-module ((srfi srfi-26) #:select (cut))
   #:use-module ((guix records) #:select (match-record-lambda))
   #:use-module ((guix gexp) #:select (gexp
                                       file-append
                                       with-imported-modules
                                       program-file
                                       computed-file))
-  #:use-module ((guix packages) #:select (package))
+  #:use-module ((guix packages) #:select (package
+                                           package-native-search-paths))
   #:use-module ((guix modules) #:select (source-module-closure))
   #:use-module ((guix profiles) #:select (packages->manifest
                                           manifest
                                           manifest-search-paths
                                           profile))
-  #:use-module ((guix search-paths) #:select (search-path-specification->sexp))
+  #:use-module ((guix search-paths) #:select (search-path-specification->sexp
+                                              <search-path-specification>))
   #:use-module ((guix licenses) #:select (gpl3) #:prefix license:)
   #:use-module ((guix build-system trivial) #:select (trivial-build-system))
   #:use-module ((guix build-system emacs) #:select (emacs-build-system))
@@ -107,9 +110,15 @@ as just another guix package.")
         (name "emacs-with-packages")
         (inputs (list bash-minimal))
         (build-system trivial-build-system)
+        (arguments (list #:builder builder))
+        ;; unset
         (source #f)
         (native-inputs '())
-        (arguments (list #:builder builder))))))
+        (propagated-inputs '())
+        (native-search-paths (filter (match-lambda
+                                       (($ <search-path-specification> (? (cut string-prefix? "EMACS" <>))) #f)
+                                       (else #t))
+                                     (package-native-search-paths emacs)))))))
 
 (define home-emacs-shepherd-service
   (match-lambda

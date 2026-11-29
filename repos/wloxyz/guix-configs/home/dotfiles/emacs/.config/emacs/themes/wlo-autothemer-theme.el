@@ -3,22 +3,24 @@
 ;; Copyright © 2026 willow xyz <willow@phantoma.online>
 
 (require 'autothemer)
+
+
 (autothemer-deftheme
  wlo "willow's custom colors"
  ((((class color) (min-colors #xFFFFFF)))
   (accent-primary   "#d6aaea")
   (accent-secondary "#b085c3")
   (accent-tertiary  "#825d92")
-  (tone0          "#010105")
-  (tone1          "#14131f")
-  (tone2          "#332f3e")
-  (tone3          "#544e60")
+  (tone0          "#000000")
+  (tone1          "#010105")
+  (tone2          "#14131f")
+  (tone3          "#332f3e")
   (tone4          "#786f84")
-  (tone5          "#9f92a9")
-  (tone6          "#c6b7d0")
-  (tone7          "#f0ddf9")
-  (fg             "#c6b7d0")
-  (bg             "#010105")  
+  (tone5          "#9f949f")
+  (tone6          "#d7cac8")
+  (tone7          "#f6eef6")
+  (fg             "#d7cac8")
+  (bg             "#000000")  
   (red-dark       "#99566b")
   (red            "#cb7e96")
   (red-bright     "#f3a3bb")
@@ -155,6 +157,7 @@
                                [,magenta]
                                [,cyan]
                                [,tone6])))
-(disable-theme 'wlo)
+
+;; (disable-theme 'wlo)
 (provide-theme 'wlo)
-(enable-theme 'wlo)
+;; (enable-theme 'wlo)

@@ -110,10 +110,11 @@ spawn-sh-at-startup "dbus-update-activation-environment DISPLAY WAYLAND_DISPLAY"
 spawn-at-startup "swww-daemon"
 spawn-sh-at-startup "swww restore"
 // run `swww img /path/to/image` to set this initially
+spawn-at-startup "easyeffects --gapplication-service" // audio effects
 spawn-at-startup "udiskie"
 spawn-at-startup "mako"
 spawn-at-startup "waybar"
-spawn-sh-at-startup "emacs --daemon"
+// spawn-sh-at-startup "emacs --daemon"
 spawn-sh-at-startup "emacsclient -c -a \"\""
 spawn-sh-at-startup "gsettings set $gnome-interface cursor-theme           \"cz-Hickson-White\""
 spawn-sh-at-startup "gsettings set org.gnome.desktop.interface cursor-size            24"
@@ -127,8 +128,6 @@ spawn-sh-at-startup "gsettings set org.gnome.desktop.interface monospace-font-na
 spawn-sh-at-startup "gsettings set org.gnome.desktop.interface text-scaling-factor    1.0"
     // gsettings set $gnome-sound     theme-name             'deepin'
 
-// To run a shell command (with variables, pipes, etc.), use spawn-sh-at-startup:
-// spawn-sh-at-startup "qs -c ~/source/qs/MyAwesomeShell"
 cursor {
     xcursor-theme "cz-Hickson-White"
     xcursor-size 24
@@ -136,7 +135,7 @@ cursor {
 
 hotkey-overlay {
     // Uncomment this line to disable the "Important Hotkeys" pop-up at startup.
-    // skip-at-startup
+    skip-at-startup
 }
 
 screenshot-path "~/Pictures/Screenshots/Screenshot from %Y-%m-%d %H-%M-%S.png"
@@ -215,7 +214,7 @@ binds {
     // Suggested binds for running programs: terminal, app launcher, screen locker.
     Mod+Shift+Space hotkey-overlay-title="Start Emacs" { spawn-sh "emacsclient -c -a \"\""; }
 
-    Mod+Space hotkey-overlay-title="Launch Program" { spawn "fuzzel"; }
+    Mod+Space hotkey-overlay-title="Launch Program" { spawn "rofi -show drun"; }
 
     // Mod+P hotkey-overlay-title="Password Manager" {
     //     spawn-sh "emacsclient -e '(emacs-run-pass)'"

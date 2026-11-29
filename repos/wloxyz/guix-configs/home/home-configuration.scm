@@ -25,170 +25,166 @@
              (gnu home services ssh)
              (gnu home services mail)
              (gnu home services gnupg)
-	     (gnu home services dotfiles)
+             (gnu home services dotfiles)
              (lib emacs))
 
 (home-environment
  (packages (append
-	    ;; if there are any weird ambiguities, load them first here
+            ;; if there are any weird ambiguities, load them first here
             wlo-emacs-packages
             ;; Below is the list of packages that will show up in your
             ;; Home profile, under ~/.guix-home/profile.
             ;; you can provide a version number like so: "openssl@3.0.7"
-	    (specifications->packages
-	     (list
-	      ;; ui
+            (specifications->packages
+             (list
+              ;; ui
+              "kanshi"
               "gammastep"
-	      "swayidle"
-	      "swaylock-effects"
-	      "mako"
-	      "libnotify"
-	      "waybar"
-	      "bibata-cursor-theme"
-	      "glib:bin"                ; for gsettings
-	      "qogir-icon-theme"
+              "swayidle"
+              "swaylock-effects"
+              "mako"
+              "wdisplays"
+              "libnotify"
+              "waybar"
+              "bibata-cursor-theme"
+              "glib:bin"                ; for gsettings
+              "qogir-icon-theme"
               "adwaita-icon-theme"
               "pcmanfm"  ; for anything that might need a file manager
-	      ;; screensharing and other wlroots stuff
-	      "xdg-desktop-portal"
-	      "xdg-desktop-portal-gnome"
-	      ;; "xdg-desktop-portal-gtk"
-	      "slurp"
-	      "grimshot"                ; for screenshots
-	      "wl-clipboard"
-              "fuzzel"
-              "swww"
+              ;; text to speech
+              "python-pocket-tts"
+              "speech-dispatcher"
+              ;; screensharing and other wlroots stuff
+              "xdg-desktop-portal"
+              "xdg-desktop-portal-wlr"
+              "xdg-desktop-portal-gtk"
+              
+              "slurp"
+              "grim"
+              "flameshot"               ; for screenshots
+              "wayfreeze"               ; from shika
+              "satty"                   ; ditto
+              "wl-clipboard"
+              "rofi"
+              "pinentry-rofi"
+              ;; "pinentry-emacs"       ; maybe not needed, emacs-pinentry already included
+              "kvantum"
+
+              "awww"
+              "mpvpaper"
+              "waypaper"
               ;; essentials
-	      "password-store"
+              "password-store"
               ;; "librewolf"
               "icecat"
               "ublock-origin-icecat"
               "passff-icecat"
-	      "passff-host"
-	      "htop"
-	      "flatpak"
+              "passff-host"
+              "htop"
+              "btop"
+              "flatpak"
               "flatpak-xdg-utils"
-	      "isync"
-	      "tmux"
-	      ;; email
-	      "isync"
-	      "mu"
-	      "emacs-mu4e-alert"
-	      "emacs-message-view-patch"
-	      ;; "emacs-org-msg" ; 2024-09-14 uncomment when latest version is merged in guix repos
+              "isync"
+              "tmux"
+              ;; email
+              "isync"
+              "mu"
+              "emacs-mu4e-alert"
+              "emacs-message-view-patch"
+              ;; "emacs-org-msg" ; 2024-09-14 uncomment when latest version is merged in guix repos
               ;; caldav
               "vdirsyncer"
-	      ;; social
-	      "mumble"
-	      "senpai"
+              ;; social
+              "mumble"
+              "senpai"
               "dino"
-	      ;; gaming
-	      "steam"
-	      ;; multimedia
-	      "pipewire"
-	      "easyeffects"
-	      "qpwgraph"
-	      "mpv"
-	      "mpd-mpc"
-	      "ncmpcpp"
-	      "yt-dlp"
-	      "obs"
-	      "obs-wlrobs"
-	      "obs-vkcapture"
-	      "gimp"
-	      "krita"
-	      "blender"
-	      "zathura"
-	      "zathura-pdf-mupdf"
-	      "imv"
+              ;; "equibop"
+              ;; gaming
+              "steam"
+              ;; multimedia
+              "pipewire"
+              "easyeffects"
+              "calf"
+              "lsp-plugins"
+              "lsp-plugins:lv2"
+              "cable"
+              "mpv"
+              "mpd-mpc"
+              "mpdris2-rs"
+              "playerctl"
+              "ncmpcpp"
+              "yt-dlp"
+              "obs-with-cef" ;; from nonguix
+              "obs-wlrobs"
+              "obs-vkcapture"
+              "obs-shaderfilter" 
+              "gimp"
+              ;; "krita"
+              "blender"
+              "zathura"
+              "zathura-pdf-mupdf"
+              "imv"
               "ffmpeg"
               "gst-libav"
               "gst-plugins-bad"
               "gst-plugins-base"
               "gst-plugins-good"
               "gst-plugins-ugly"
-
-	      ;; music
-	      "carla"
-	      ;; "reaper"                  ; nonguix
-	      "lsp-plugins"
-	      "lsp-plugins:lv2"
-	      "calf"
-	      "distrho-ports"
-              "swh-plugins-lv2"
-              "sherlock-lv2"
-              "omins-lv2"
-              "caps-plugins-lv2"
-              "bankstown-lv2"
-              "avldrums-lv2"
-              "shiru-lv2"
-              "x42-plugins"
-              "zynaddsubfx"
-              "lv2-speech-denoiser"
-              "infamous-plugins"
-              "bchoppr"
-              "bshapr"
-              "bsequencer"
-              "bschaffl"
-              "bjumblr"
-              "artyfx"
-              "wolf-spectrum"
-              "wolf-shaper"
-              "liquidsfz"
-              "helm"
-              "dpf-plugins"
-              ;; Busted stuff below
-              ;; "regrader"
-              ;; "fogpad"
-	      ;; "airwindows-lv2"          ; from nebula channel
               
-	      ;; fonts
-	      "font-liberation"
-	      "font-linuxlibertine"
-	      "font-jigmo"              ; cjk
-	      "font-sarasa-gothic"      ; cjk mono, based on iosevka
+              ;; fonts
+              "font-liberation"
+              "font-linuxlibertine"
+              "font-jigmo"              ; cjk
+              "font-sarasa-gothic"      ; cjk mono, based on iosevka
               "font-gnu-freefont"       ; for every other unicode character
               "font-new-heterodox-mono" ; satisfies my sophisticated monospace desires
-              "font-cormorant"          ; a nice regal variable typeface
-	      ;; Dev tools
-	      "guile-next"
-	      "readline"
-	      "guile-colorized"         ; for guix interactivity
-	      "direnv"
-	      "podman"
-	      "fd"
-	      "eza"
-	      "foot"                    ; terminal
-	      "git"
-	      "git-lfs"
-	      "git:send-email"          ; useful for contributing to guix itself
-	      "zoxide"
-	      "ripgrep"
-	      "curl"
-	      "wget"
-	      "jq"
-	      "bat"
+              "font-cormorant"          ; a nice regal-size display typeface
+              "font-eb-garamond-nightly"; ditto, but for book sizes
+              "font-google-noto-emoji"  ; pretty much the only option for emoji afaik
+              ;; Dev tools
+              "guile-next"
+              "readline"
+              "guile-colorized"         ; for guix interactivity
+              "direnv"
+              "podman"
+              "fd"
+              "eza"
+              "foot"                    ; terminal
+              "git"
+              "git-lfs"
+              "git:send-email"
+              "zoxide"
+              "ripgrep"
+              "curl"
+              "wget"
+              "jq"
+              "bat"
               "python"
-	      ;; server management
-	      "talosctl"
-	      "kubectl"
-	      "virt-manager"
-	      ;; general utilities
-	      "aspell"
-	      "aspell-dict-en"
-	      "xdg-utils"
-	      "udiskie"
-	      "7zip"
-	      "rsync"
-	      "imagemagick"           ; needed for emacs-pdf-tools
+              "starship"
+              "elvish"                  ; from wlo-channel
+              "carapace-bin"            ; ditto
+              "bash-env-json"
+              "carapace-bridge"
+              ;; server management
+              "virt-manager"
+              ;; general utilities
+              "aspell"
+              "aspell-dict-en"
+              "xdg-utils"
+              "udiskie"
+              "7zip"
+              "rsync"
+              "imagemagick"           ; needed for emacs-pdf-tools
               "bind:utils"
-	      ;; documentation
-	      "book-sicp"                  ; a fun lil textbook :)
-	      "clhs"                  ; common lisp hyperspec, nonfree
-	      ;; showoff tools
-	      "hyfetch"
-              ;; from saayix channel
-              "prismlauncher"))))
+              ;; documentation
+              "book-sicp"             ; a fun lil textbook :)
+              "clhs"                  ; common lisp hyperspec, nonfree
+              ;; showoff tools
+              "fastfetch-minimal"
+              ;; minecraft, from saayix channel.
+              ;; commented because the build is long and i don't often play.
+              ;; "prismlauncher"
+              #|comment for easier appendage above|#))))
 
  ;; Below is the list of Home services.  To search for available
  ;; services, run 'guix home search KEYWORD' in a terminal.
@@ -196,7 +192,7 @@
   (list
    (simple-service 'wlo-home-env-vars-service
                    home-environment-variables-service-type
-                   `(("WEBKIT_DISABLE_COMPOSITING_MODE" . "1") ; for nyxt
+                   `(("WEBKIT_DISABLE_COMPOSITING_MODE" . "1") ; for nyxt, runelite
                      ("_JAVA_AWT_WM_NONREPARENTING" . "1")     ; for java programs under sway
                      ("EDITOR" . "emacsclient")
                      ("VISUAL" . "emacsclient")
@@ -209,14 +205,9 @@
    (service home-bash-service-type
             (home-bash-configuration
              (aliases '(("ls" . "eza --icons --color=always")
-                        ("cat" . "bat")
-                        ("hyfetch" . "hyfetch --args '--colors 5 7 0 5 7 7'")))
+                        ("cat" . "bat")))
              (bashrc (list
-                      (local-file "dot-bashrc.sh")
-                      (mixed-text-file "liquidprompt"
-                                       "[[ $- = *i* ]] && source "
-                                       liquidprompt
-                                       "/share/liquidprompt/liquidprompt")))
+                      (local-file "dot-bashrc.sh")))
              (bash-profile  (list (local-file "dot-bash_profile.sh")))))
 
    (service home-msmtp-service-type
@@ -248,16 +239,16 @@
    (service home-gpg-agent-service-type
             (home-gpg-agent-configuration
              (pinentry-program
-              (file-append pinentry "/bin/pinentry"))
+              (file-append pinentry-rofi "/bin/pinentry-rofi"))
              (ssh-support? #t)
-             (extra-content "allow-loopback-pinentry")))
+             (extra-content "allow-loopback-pinentry\nallow-emacs-pinentry")))
 
    (service home-syncthing-service-type)
 
    (service home-dotfiles-service-type
-	    (home-dotfiles-configuration
-	     (directories '("./dotfiles"))
-	     (layout 'stow)))
+            (home-dotfiles-configuration
+             (directories '("./dotfiles"))
+             (layout 'stow)))
    
    (service home-shepherd-service-type
             (home-shepherd-configuration
