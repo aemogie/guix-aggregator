@@ -2,6 +2,7 @@
   #:use-module ((gnu services) #:select (service-type
                                           service-type-extensions
                                           service-extension-target
+                                          remove-service-extensions
                                           for-home
                                           etc-service-type))
   #:use-module ((gnu services base) #:select (file-system-service-type))
@@ -17,15 +18,7 @@
 
 (define home-persist-service-type
   (system->home-service-type
-   (service-type
-     (inherit persist-service-type)
-     (extensions
-      (filter
-       (lambda (ext) (not (memq (service-extension-target ext)
-                                (list file-system-service-type etc-service-type))))
-       (service-type-extensions persist-service-type))))))
-
-(service-type-extensions home-persist-service-type)
+   (remove-service-extensions persist-service-type (list file-system-service-type etc-service-type))))
 
 (define-service-type-mapping
   persist-service-type => home-persist-service-type)

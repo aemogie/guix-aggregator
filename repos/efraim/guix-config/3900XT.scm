@@ -51,7 +51,7 @@
 
   (bootloader
     (bootloader-configuration
-      (bootloader grub-efi-bootloader)
+      (bootloader grub-efi-removable-bootloader)
       (targets '("/boot/efi"))
       (keyboard-layout keyboard-layout)))
 

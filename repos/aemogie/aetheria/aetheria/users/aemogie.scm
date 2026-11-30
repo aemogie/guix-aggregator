@@ -135,7 +135,7 @@ a.out
                                         (home-emacs-configuration
                                          (inherit %aetheria-home-emacs-configuration)
                                          (emacs serena-nivea-emacs))))
-                         (list (service home-emacs-service-type)))
+                         '())
                      (list git-config-service persist-service)
                      emacs-services
                      %aetheria-desktop-home-services))))

@@ -7,7 +7,7 @@ export AETHERIA_USER
 # do it twice because guile auto compiles the channel file
 # so if the channel definition abi changed we have to compile it again
 # it's cached so negligible on performances
-guix := guix time-machine -C channels.lock.scm -c $$(nproc) --
+guix := env COLUMNS=999999 guix time-machine -C channels.lock.scm -c $$(nproc) --
 sources := $(wildcard aetheria/**/*.scm)
 guix_system_options := -v $(verbosity) -c $$(nproc) -L. -e '((@ (aetheria) system-config))'
 guix_home_options := -v $(verbosity) -c $$(nproc) -L. -e '((@ (aetheria) home-config))'
