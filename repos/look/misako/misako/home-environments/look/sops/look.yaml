@@ -1,6 +1,6 @@
 senpai:
     sourcehut:
-        password: ENC[AES256_GCM,data:jotiXpn56HT2MnsTAQnqwCh8aZmjGfdqbFc+Af0xJQTnwDp3+lKGreEF+64mpR5S8i3/bZpTrQQdpOgMa8ly95Xy4ndTaVpmQgKX3cKtIAhOQVrdE7Mf841UtlY=,iv:Bis8Ms/IMhGVW9l7/EKzy24xWFe4shwiwVuni2Y27SY=,tag:ZqMgUbMs9/gV+kK0aXe8Hw==,type:str]
+        password: ENC[AES256_GCM,data:/lsEf3C7unKWIwXchMoLiIewKsbCsYyt5zSnn83GmthBzxiGlNo8kuFBEVNAq7CngbG8GeT3lEZimkjmPFqhHrXWxUCPpetYh1Dy6EF2TMho04Uf5wgmoulN2jg=,iv:1m6q9ijugImQ64aEKtBPykFsALDGQi6i4HqipqEIXfM=,tag:xPjN7PUEfUEwg6z/j7Z0Yg==,type:str]
 irc:
     libera:
         name: ENC[AES256_GCM,data:6VcC+w==,iv:+IW/yAX95Bbel9iXhwpEM4fPzCBAi0/8/FasMMj81tU=,tag:w8vkGxs1Q8LbyNzZcKiKxQ==,type:str]
@@ -30,13 +30,8 @@ aerc:
         email: ENC[AES256_GCM,data:eB12c886B2KHZbw2YQe5LQ==,iv:Lju58PkgNQF+UW7dacjnNqTNZs7dTLCBaeEBcFU6BlQ=,tag:OKNijtBu0qCdxYM/Cwh2sQ==,type:str]
         password: ENC[AES256_GCM,data:Wu0VMVmk0Cjr6NldiWIJaDW8EBgIqSBe7VLCP0OxwKWIYbT2DmEXts4h2T9rVja3pWfgysvV8J8nJzUF/PtSjQ==,iv:+OvPn/dlQyD5eTExkV1jDgVdQ8E5z8srRl8oBkUWpBE=,tag:+cBAlB81eg1EW2pvMw/ipQ==,type:str]
 sops:
-    kms: []
-    gcp_kms: []
-    azure_kv: []
-    hc_vault: []
-    age: []
-    lastmodified: "2025-12-01T20:27:46Z"
-    mac: ENC[AES256_GCM,data:VffdXB6k27OHThm1YWe7yFESlnlcVwL38ojkvPXKhNDLSujUyMfAWDTjHduhFHkGUdUjoScstG9tOwKTj33bPvbNXtP/T9dc6eOYwizY/SdJS+Egwl8j+MH4cnBOM7+wCKV7fdoIyI3GQYuJ0okzC8/cUvaCjnEBH/lX6BmFq5s=,iv:fPv6loRt6p9cEeVcUFSEHKkq2SkXolxi7nug4MJ2lHY=,tag:f6T+l/luErHJsV1WGTzu2g==,type:str]
+    lastmodified: "2026-12-03T10:29:11Z"
+    mac: ENC[AES256_GCM,data:Swiqri3Lr8nWljBjdclYTFp99Xsf6ViE/2nIGyoutBtvJCLbqCHEHzOpYAwSei0tNHRVijMFOoBbrR5KFYSe748tjCckjg4h0ZfIZbt16jVc01B3CmLTPXd3ZnU6uoeSkxwbVaP9p2s4ROnF8IxdV8xfxOQpXQgIEaSDHg+JabQ=,iv:GHHJFtetuBGLb1uZAEeWmq+TZqg6PGMtY4fT4ocYGH4=,tag:3EPT3VOtAuWR6HEF2YTR8g==,type:str]
     pgp:
         - created_at: "2025-05-22T12:55:34Z"
           enc: |-
@@ -57,4 +52,4 @@ sops:
             -----END PGP MESSAGE-----
           fp: 8A6971471CF700C1DA530A2787F4DAF30B83AC70
     unencrypted_suffix: _unencrypted
-    version: 3.9.4
+    version: 3.13.3
