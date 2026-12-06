@@ -7,7 +7,8 @@
              (gnu home services shells)
              (gnu home services shepherd)
              (gnu packages fcitx5)
-             (gnu packages gnome-xyz))
+             (gnu packages gnome-xyz)
+             (rosenthal home services desktop))
 
 
 ;;;

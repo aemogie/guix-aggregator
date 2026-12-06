@@ -62,6 +62,7 @@
   #:use-module (nongnu packages compression)
   #:use-module (nongnu packages fonts)
   #:use-module (nongnu packages game-client)
+  #:use-module (nongnu packages messaging)
   #:use-module (nongnu packages nvidia)
   #:use-module (nongnu packages video)
   #:use-module (radix packages freedesktop)
@@ -111,7 +112,8 @@
         qt5compat))
 
 (define-public browser
-  (list zen-browser-bin))
+  (list zen-browser-bin
+        ladybird))
         ;; mullvadbrowser))
 
 (define-public clipboard
@@ -192,13 +194,14 @@
         font-nerd-symbols))
 
 (define-public games
-  (yumiko?* steam-nvidia-new-feature
-            ;; heroic-nvidia-new-feature
+  (yumiko?* steam-nvidia-620
+            heroic-nvidia-620
+            grimoire
             mangohud
             rusty-path-of-building
             ;; mcpelauncher-client
-            osu-lazer-bin))
-            ;; prismlauncher))
+            osu-lazer-bin
+            prismlauncher))
 
 (define-public guile
   (list guile-next guile-colorized guile-gcrypt guile-readline
@@ -225,9 +228,11 @@
   (list senpai
         catgirl
         ;; cinny-desktop-bin
-        fluxer-canary))
+        fluxer-canary
         ;; vesktop))
-        ;; telegram-desktop))
+        signal-desktop
+        zulip-desktop
+        telegram-desktop))
 
 (define-public music
   (list kew))
@@ -284,7 +289,6 @@
 (define-public video
   (list yt-dlp
         obs-pipewire-audio-capture
-        grayjay
         (yumiko?* obs-nvidia mpv-nvidia shotcut kdenlive)
         (yuria?* ffmpeg obs mpv)))
 
@@ -297,4 +301,4 @@
 
 (define-public nix
   (nix->guix
-    '(prismlauncher)))
+    '()))

@@ -67,6 +67,7 @@
   #|Saayix|#
   #:use-module (saayix utils)
   #:use-module (saayix services system mullvad)
+  #:use-module (saayix services system resolv-conf)
   #:use-module (saayix packages binaries)
   #:use-module (saayix packages text-editors)
   #:use-module (saayix packages toys)
@@ -198,7 +199,10 @@
         (service shared-cache-service-type
           (shared-cache-configuration
             (mode 'share)
-            (users (list (user-cache (user "look"))))))
+            (users
+              (list (user-cache
+                      (user "look")
+                      (directories '("guix/checkouts" "guix/checkouts-v2")))))))
 
         #|Login services|#
         (service virtual-terminal-service-type)
@@ -298,13 +302,9 @@
                         (value "127.0.0.1/8"))))
               (provision '(loopback)))))
               ;; (name-servers '("127.0.0.1" "::1")))))
-              ;; TODO: make this a regular /etc/resolv.conf file
-              ;; instead of a symlink
-              ;; Probably by making a separate dns service on saayix
-              ;; (name-servers '("9.9.9.9"
-              ;;                 "149.112.112.112"
-              ;;                 "2620:fe::fe"
-              ;;                 "2620:fe::9")))))
+
+        (service resolv-conf-service-type
+          '("9.9.9.9" "149.112.112.112" "2620:fe::fe" "2620:fe::9"))
 
         (simple-service 'extra-hosts hosts-service-type
           (list (host "192.168.100.30" "yuria.local"

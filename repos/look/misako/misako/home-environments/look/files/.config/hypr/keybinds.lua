@@ -37,11 +37,11 @@ hl.bind("mouse:276", function()
     end
 end, { repeating = true, ignore_mods = true })
 
-hl.bind("escape", hl.dsp.send_shortcut({
-    mods = "",
-    key = "code:9",
-    window =  "title:(Minecraft.*)"
-}), { ignore_mods = true, repeating = true, non_consuming = true })
+-- hl.bind("escape", hl.dsp.send_shortcut({
+--     mods = "",
+--     key = "code:9",
+--     window =  "title:(Minecraft.*)"
+-- }), { ignore_mods = true, repeating = true, non_consuming = true })
 
 --
 -- Window bindings

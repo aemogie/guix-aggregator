@@ -12,6 +12,9 @@ Item {
     signal filesReady()
 
     property var _selfComponent: null
+    property var _children: []
+    property int _pendingDirs: 0
+    property int _resolvedDirs: 0
 
     function _getSelfComponent() {
         if (!_selfComponent) {
@@ -20,15 +23,46 @@ Item {
         return _selfComponent
     }
 
+    function _clearChildren() {
+        for (var i = 0; i < _children.length; i++) {
+            if (_children[i])
+                _children[i].destroy()
+        }
+        _children = []
+    }
+
+    function _finish() {
+        ready = true
+        filesReady()
+    }
+
+    function _childDone() {
+        _resolvedDirs++
+        if (_resolvedDirs >= _pendingDirs)
+            _finish()
+    }
+
+    function _attach(c) {
+        c.filesReady.connect(function() {
+            root.allFiles = root.allFiles.concat(c.allFiles)
+            c.destroy()
+            root._childDone()
+        })
+    }
+
     function _collect() {
+        _clearChildren()
+        ready = false
+
         var found = []
         var subdirs = []
 
         for (var i = 0; i < _mainModel.count; i++) {
+            var u = _mainModel.get(i, "fileUrl")
             if (_mainModel.isFolder(i))
-                subdirs.push(_mainModel.get(i, "fileURL"))
+                subdirs.push(u)
             else
-                found.push(_mainModel.get(i, "fileURL").toString())
+                found.push(u.toString())
         }
 
         allFiles = found
@@ -36,33 +70,29 @@ Item {
         _resolvedDirs = 0
 
         if (subdirs.length === 0) {
-            ready = true
-            filesReady()
+            _finish()
             return
         }
 
         var comp = _getSelfComponent()
+        if (comp.status !== Component.Ready)
+            console.warn("RecursiveFolderModel component:", comp.errorString())
+
         for (var j = 0; j < subdirs.length; j++) {
             var child = comp.createObject(root, {
                 folder: subdirs[j],
                 nameFilters: root.nameFilters
             })
-            ;(function(c) {
-                c.filesReady.connect(function() {
-                    root.allFiles = root.allFiles.concat(c.allFiles)
-                    c.destroy()
-                    root._resolvedDirs++
-                    if (root._resolvedDirs >= root._pendingDirs) {
-                        root.ready = true
-                        root.filesReady()
-                    }
-                })
-            })(child)
+            if (!child) {
+                console.warn("RecursiveFolderModel: child failed for",
+                             subdirs[j], typeof subdirs[j], comp.errorString())
+                _childDone()   // don't hang the parent forever
+                continue
+            }
+            _children.push(child)
+            _attach(child)
         }
     }
-
-    property int _pendingDirs: 0
-    property int _resolvedDirs: 0
 
     FolderListModel {
         id: _mainModel
@@ -73,8 +103,13 @@ Item {
         nameFilters: root.nameFilters
 
         onStatusChanged: {
-            if (status === FolderListModel.Ready)
+            if (status === FolderListModel.Ready) {
                 root._collect()
+            } else if (status === FolderListModel.Null && root.folder.toString() !== "") {
+                root._clearChildren()
+                root.allFiles = []
+                root._finish()
+            }
         }
     }
 }

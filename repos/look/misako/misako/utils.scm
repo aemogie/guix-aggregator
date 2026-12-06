@@ -123,16 +123,17 @@
 (define list*
   (compose flatten-package-list list))
 
+(define nvidia-transform
+  (nonguix-transformation-nvidia #:driver nvda-620
+                                 #:open-source-kernel-module? #t))
+
 (define-syntax-rule (nvidia-home-environment exp ...)
-  "Like 'home-environment' but graft Mesa with the proprietary NVIDIA driver."
   (if nvidia?
-      (replace-mesa (home-environment exp ...) #:driver nvda-new-feature)
+      (nvidia-transform (home-environment exp ...))
       (home-environment exp ...)))
 
 (define-syntax-rule (nvidia-operating-system exp ...)
-  ((nonguix-transformation-nvidia #:open-source-kernel-module? #t
-                                  #:driver nvda-new-feature)
-   (operating-system exp ...)))
+  (nvidia-transform (operating-system exp ...)))
 
 (define %default-nix-channel "github:NixOS/nixpkgs/nixos-26.05")
 

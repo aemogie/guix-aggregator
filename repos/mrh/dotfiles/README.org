@@ -7,7 +7,7 @@ Feel free to take anything you find helpful and tell me your thoughts!
 #+caption: desktop screenshot
 [[file:screenshot.jpg]]
 
-* Free Software
+* Free Software :noexport:
 The most important part of my system is that it uses as much [[https://www.gnu.org/philosophy/free-sw.en.html][free software]] as possible.
 I also have a fondness for lisp and hackable systems, hence why I control as much of my computing as possible through GNU Guix and Emacs.
 

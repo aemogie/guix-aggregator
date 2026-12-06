@@ -235,6 +235,7 @@
             ; ("GUILE_AUTO_COMPILE"  . "0")
             #|General|#
             ("TMPDIR"              . "/tmp")
+            ("TZ"                  . "America/Sao_Paulo")
             #|Shell|#
             ("HISTFILE"            . "$XDG_CACHE_HOME/shell_history")
             ("HISTSIZE"            . "-1")

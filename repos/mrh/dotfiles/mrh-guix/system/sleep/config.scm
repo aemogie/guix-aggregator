@@ -1,9 +1,12 @@
 (define-module (mrh-guix system sleep config)
   #:use-module (mrh-guix personal)
+  #:use-module (mrh-guix oci-containers)
   #:use-module (nongnu packages linux)
   #:use-module (nongnu packages firmware)
   #:use-module (gnu)
-  #:use-module (gnu services dns))
+  #:use-module (gnu services dns)
+  #:use-module (gnu services containers)
+  #:use-module (gnu services docker))
 
 (use-package-modules admin cryptsetup curl cups nfs version-control window-management)
 (use-service-modules cups dbus desktop networking ssh syncthing vpn xorg)
@@ -46,9 +49,9 @@
                            (type "vfat"))
                          %base-file-systems))
 
-    (groups (cons* (user-group (name "docker"))
-                   (user-group (name "realtime"))
-                   %base-groups))
+    (groups (cons* ;; (user-group (name "docker"))
+             (user-group (name "realtime"))
+             %base-groups))
 
     (users (cons (user-account
                    (name %username)
@@ -167,6 +170,7 @@
        wireguard-service-type
        (wireguard-configuration
          (addresses
+          ;; (list %ipv4-wireguard-sleep)
           (list %ipv6-wireguard-sleep
                 %ipv4-wireguard-sleep))
          (port %wireguard-port)
@@ -178,18 +182,38 @@
                   (name "vps")
                   (endpoint (format #f "~a:~a" %domain-name %wireguard-port))
                   (public-key %vps-wireguard-key)
-                  (allowed-ips '("::/0" "0.0.0.0/0")))))
+                  ;; (allowed-ips '("0.0.0.0/0"))
+                  (allowed-ips '("::/0" "0.0.0.0/0"))
+                  )))
          (dns
           ;; (list %ipv6-wireguard-om
           ;;       %ipv4-wireguard-om)
+          ;; (list %ipv4-wireguard-vps)
           (list %ipv6-wireguard-vps
-                %ipv4-wireguard-vps))))
+                %ipv4-wireguard-vps)
+          )))
 
       ;; doesn't work?
       (simple-service
        'fwupd-dbus
        dbus-root-service-type
        (list fwupd-nonfree))
+
+      (service
+       containerd-service-type)
+      (service
+       docker-service-type)
+
+      (simple-service
+       'oci-provisioning
+       oci-service-type
+       (oci-extension
+        (networks
+         (list (oci-network-configuration
+                (name "media"))))
+        (containers
+         (append %sabnzbd-oci
+                 %arrs-oci))))
 
       (modify-services %base-services
         (guix-service-type

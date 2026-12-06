@@ -652,6 +652,33 @@ D4948F399C2E07238E6701F65F472D42AD86324C51D38A0FB48FA253D5A2F9AB"))))
      (type type)
      (pass-cmd (string-append "passage show " user " | head -1")))))
 
+;; Ministry mailbox.  The RIE servers are only reachable from the ministry
+;; network (the Windows hotspot, see feature-network-proxy's ministry profile),
+;; over the 10.0.0.0/8 route; the login is the short user name, not the fqda.
+(define %ministry-mail-provider
+  `(ministry
+    (smtp (host . "smtp.s2.m2.e2.rie.gouv.fr")
+          (port . 25)
+          (starttls? . #t))
+    (imap (host . "amelie.s2.m2.e2.rie.gouv.fr")
+          (folder-mapping
+           . (("inbox"   . "INBOX")
+              ;; isync >= 1.5 encodes names to IMAP UTF-7 itself.
+              ("sent"    . "Éléments envoyés")
+              ("drafts"  . "Brouillons")
+              ("archive" . "Messages archivés")
+              ("trash"   . "Corbeille")
+              ("spam"    . "Indésirables"))))))
+
+(define %ministry-mail-account
+  (mail-account
+   (id 'ministry)
+   (type 'ministry)
+   (fqda "nicolas.graves@developpement-durable.gouv.fr")
+   (user "nicolas.graves")
+   (pass-cmd
+    "passage show nicolas.graves_developpement-durable.gouv.fr | head -1")))
+
 (define* (mail-lst id fqda urls)
   "Make a simple mailing-list."
   (mailing-list
@@ -666,7 +693,11 @@ D4948F399C2E07238E6701F65F472D42AD86324C51D38A0FB48FA253D5A2F9AB"))))
     (list
      (feature-mail-settings
       #:mail-accounts
-      (filter-map single-mail-acc %mail-list)
+      (append (filter-map single-mail-acc %mail-list)
+              (list %ministry-mail-account))
+      #:mail-providers-settings
+      (cons %ministry-mail-provider
+            (@ (rde features mail providers) default-providers-settings))
       #:mail-directory-fn (const (string-append (getenv "XDG_STATE_HOME") "/mail"))
       #:mailing-lists (list (mail-lst 'guix-devel "guix-devel@gnu.org"
                                       '("https://yhetil.org/guix-devel/0"))
@@ -677,8 +708,9 @@ D4948F399C2E07238E6701F65F472D42AD86324C51D38A0FB48FA253D5A2F9AB"))))
      (feature-msmtp)
      (feature-isync
       #:mail-account-ids
-      (append-map
-       (lambda (x) (list (string->symbol (user->id x)))) %mail-list)
+      (cons 'ministry
+            (append-map
+             (lambda (x) (list (string->symbol (user->id x)))) %mail-list))
       #:isync-verbose #t)
      (feature-notmuch)
      (feature-l2md)
@@ -1157,6 +1189,16 @@ watcher again, making the example recursive but user-paced."
     ;; can actually avoid to pass that there.
     (feature-desktop-services)
     (feature-networking #:mdns? #t)
+    (feature-network-proxy
+     #:profiles
+     `((ministry
+        ;; Windows hotspot shared from a ministry laptop.
+        (match . ((wpad . "confproxy.proxy.developpement-durable.gouv.fr")))
+        (upstream . "confproxy.proxy.developpement-durable.gouv.fr:8080")
+        (direct-domains . (".rie.gouv.fr"
+                           ".din.developpement-durable.gouv.fr"
+                           ".proxy.developpement-durable.gouv.fr"))
+        (ssh-via-proxy . ("github.com")))))
     (feature-fonts
      #:default-font-size 14
      #:extra-font-packages

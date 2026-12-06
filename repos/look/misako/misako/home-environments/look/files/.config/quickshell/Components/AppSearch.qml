@@ -6,7 +6,7 @@ import Quickshell
 Singleton {
     id: root
 
-    property bool iconsReady: waitaIconModel.filesReady && hicolorIconModel.filesReady
+    property bool iconsReady: waitaIconModel.ready && hicolorIconModel.ready
 
     function iconExists(iconName) {
         if (!iconName || iconName.length == 0) return false;

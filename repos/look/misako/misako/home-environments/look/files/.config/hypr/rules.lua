@@ -188,6 +188,15 @@ hl.window_rule({
 })
 
 hl.window_rule({
+    name = "pass",
+    match = {
+        title = ".*pass edit.*",
+        class = "^(com.mitchellh.ghostty)$",
+    },
+    no_screen_share = true,
+})
+
+hl.window_rule({
     name = "pdf",
     match = {
         class = "^(org.pwmt.zathura|sioyek)$",

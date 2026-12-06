@@ -1,36 +1,15 @@
 ;; This is an operating system configuration template for a "desktop" setup
 ;; without full-blown desktop environments.
 
-(use-modules (gnu)
-             (guix channels)
+(use-modules (nonguix)
+             (gnu)
              (gnu services desktop)
-             (gnu packages bootloaders)
              (gnu packages emacs)
              (gnu packages emacs-xyz)
-             (gnu packages linux)
              (gnu packages ratpoison)
              (gnu packages suckless)
-             (gnu packages wm)
-             (gnu packages xorg)
-             (nongnu packages linux))
-
-(define channels-with-nonguix
-  (list (channel
-          (inherit %default-guix-channel)
-          (name 'guix)
-          (url "https://git.guix.gnu.org/guix.git"))
-        (channel
-          (name 'nonguix)
-          (url "https://gitlab.com/nonguix/nonguix")
-          (introduction
-           (make-channel-introduction
-            "897c1a470da759236cc11798f4e0a5f7d4d59fbc"
-            (openpgp-fingerprint
-             "2A39 3FFF 68F4 EF7A 3D29  12AF 6F51 20A0 22FB B2D5"))))))
-
-(define nonguix-signing-key
-  (plain-file "nonguix.pub" "(public-key (ecc (curve Ed25519)
- (q #C1FD53E5D4CE971933EC50C9F307AE2171A2D3B52C804642A7A35F84F3A4EA98#)))"))
+             (gnu packages window-management)
+             (gnu packages xorg))
 
 (operating-system
   (host-name "antelope")
@@ -79,17 +58,14 @@
   ;; Use the "desktop" services, which include the X11
   ;; log-in service, networking with NetworkManager, and more.
   (services (append (list
-                     ;; Use substitutes from Nonguix.
-                     (simple-service 'nonguix-substitutes guix-service-type
+                     ;; Set up Nonguix channel in /etc/guix/channels.scm and
+                     ;; enable its substitutes.
+                     (simple-service 'nonguix-setup guix-service-type
                        (guix-extension
-                         (authorized-keys (list nonguix-signing-key))
-                         (substitute-urls (list "https://substitutes.nonguix.org")))))
-                    (modify-services %desktop-services
-                      ;; Set up Nonguix channel in /etc/guix/channels.scm.
-                      (guix-service-type
-                       config => (guix-configuration
-                                   (inherit config)
-                                   (channels channels-with-nonguix))))))
+                         (channels %nonguix-channels)
+                         (authorized-keys %nonguix-keys)
+                         (substitute-urls %nonguix-substitute-urls))))
+                    %desktop-services))
 
   ;; Allow resolution of '.local' host names with mDNS.
   (name-service-switch %mdns-host-lookup-nss))

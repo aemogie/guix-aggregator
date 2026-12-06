@@ -6,7 +6,7 @@
 ** Repository path
 #+name: testament-path
 #+begin_src elisp :var path="" :results verbatim
-  (expand-file-name path (project-root (project-current t)))
+  (expand-file-name path (project-root (project-current)))
 #+end_src
 
 Canonical path to repository root, with an optional =path= argument.  Examples:
