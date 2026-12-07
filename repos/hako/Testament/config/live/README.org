@@ -12,10 +12,10 @@ tested for =x86_64-linux= ones.
 
 | Image                     | Signature | SHA256 Checksum                                                    | Build Date |
 |---------------------------+-----------+--------------------------------------------------------------------+------------|
-| [[https://files.guix.moe/2026-06-12/rosenthal-minimal-20260612.x86_64-linux.iso][minimal.x86_64-linux.iso]]  | [[https://files.guix.moe/2026-06-12/rosenthal-minimal-20260612.x86_64-linux.iso.asc][iso.asc]]   | =60403fed7019ae9cbf005cf51a5f4caf679a3d6b5970d0496c4aa1be9710d323= | 2026-06-12 |
-| [[https://files.guix.moe/2026-02-19/rosenthal-minimal-20260219.aarch64-linux.iso][minimal.aarch64-linux.iso]] | [[https://files.guix.moe/2026-02-19/rosenthal-minimal-20260219.aarch64-linux.iso.asc][iso.asc]]   | =80317c2d05a44276c7c0dfa4e9827ca11b833ed5048ad5a3df52029e50324de8= | 2026-02-19 |
-| [[https://files.guix.moe/2026-06-12/rosenthal-niri-20260612.x86_64-linux.iso][niri.x86_64-linux.iso]]     | [[https://files.guix.moe/2026-06-12/rosenthal-niri-20260612.x86_64-linux.iso.asc][iso.asc]]   | =bff71e1329781125a66974f4a8385b97172da8228468fa1a01168b162902e4c3= | 2026-06-12 |
-| [[https://files.guix.moe/2026-02-19/rosenthal-niri-20260219.aarch64-linux.iso][niri.aarch64-linux.iso]]    | [[https://files.guix.moe/2026-02-19/rosenthal-niri-20260219.aarch64-linux.iso.asc][iso.asc]]   | =5cf3888bafc966b396076030515d66cb6fac1c8b60d9cb5fdd0853b8d3b699b7= | 2026-02-19 |
+| [[https://files.guix.moe/2026-12-06/rosenthal-minimal-20261206.x86_64-linux.iso][minimal.x86_64-linux.iso]]  | [[https://files.guix.moe/2026-12-06/rosenthal-minimal-20261206.x86_64-linux.iso.asc][iso.asc]]   | =0f77c2435976b620bbebc575282820732621375ee7d074195e3e7c8213a0eeba= | 2026-12-06 |
+| [[https://files.guix.moe/2026-12-06/rosenthal-minimal-20261206.aarch64-linux.iso][minimal.aarch64-linux.iso]] | [[https://files.guix.moe/2026-12-06/rosenthal-minimal-20261206.aarch64-linux.iso.asc][iso.asc]]   | =f4d6b404a6a4b441a4e8fe993c343f9b90cd78b25a33a51484cb4af74c0e2183= | 2026-12-06 |
+| [[https://files.guix.moe/2026-12-06/rosenthal-niri-20261206.x86_64-linux.iso][niri.x86_64-linux.iso]]     | [[https://files.guix.moe/2026-12-06/rosenthal-niri-20261206.x86_64-linux.iso.asc][iso.asc]]   | =8df19a4c21da294ae435a46df60d3bf91411494b7b26f11f765fd9156764bacb= | 2026-12-06 |
+| [[https://files.guix.moe/2026-12-06/rosenthal-niri-20261206.aarch64-linux.iso][niri.aarch64-linux.iso]]    | [[https://files.guix.moe/2026-12-06/rosenthal-niri-20261206.aarch64-linux.iso.asc][iso.asc]]   | =61648dba03685c0f7cc55c1dd2d1b448a666e81b54775c1730aa8d3c3109dc85= | 2026-12-06 |
 
 Once downloaded, follow Guix System's [[https://guix.gnu.org/manual/devel/en/html_node/System-Installation.html][installation instructions]].  Loading of the
 desktop environment may take quite a while, depending on the read performance of
@@ -23,7 +23,7 @@ your installation media.  It will be much better when the system is installed
 on-disk.
 
 Comparing with the official one, these images integrate Linux kernel and
-non-free firmware from [[https://gitlab.com/nonguix/nonguix][Nonguix channel]] to support more hardware.  The process
+non-free firmware from [[https://nonguix.org/][Nonguix channel]] to support more hardware.  The process
 should be the same as installing on hardware that supports Linux Libre.
 
 To provide better downloading experience in more regions, the images are
@@ -47,8 +47,10 @@ Default keybindings:
 + =Super+D= :: Open application launcher.
 + =Super+Return= :: Open terminal emulator: [[https://wezterm.org/][WezTerm]].
 
-#+html: <img src="https://s3.boiledscript.com/misskey/9e9928ab-36ba-46bd-8ac4-35cda328606d.webp">
-#+html: <img src="https://s3.boiledscript.com/misskey/0bcd4fe2-8bf2-484b-9b3a-4d127846a46c.webp">
+#+html: <img src="https://s3.boiledscript.com/misskey/2a37b791-f753-4ac0-bdf9-65ee76d548eb.png">
+#+html: <img src="https://s3.boiledscript.com/misskey/a55a972d-0e07-4c20-a831-b280be2cffd1.png">
+#+html: <img src="https://s3.boiledscript.com/misskey/2aa882e5-c346-47e4-bf23-dd7c588217eb.png">
+#+html: <img src="https://s3.boiledscript.com/misskey/f210253c-65e3-4583-befb-b4d95a1c7b30.png">
 
 ** Build
 #+begin_src bash
