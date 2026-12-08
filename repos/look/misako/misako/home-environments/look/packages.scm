@@ -8,8 +8,6 @@
   #:use-module (gnu packages compression)
   #:use-module (gnu packages cpp)
   #:use-module (gnu packages disk)
-  #:use-module (gnu packages emacs)
-  #:use-module (gnu packages emacs-xyz)
   #:use-module (gnu packages fcitx5)
   #:use-module (gnu packages fonts)
   #:use-module (gnu packages freedesktop)
@@ -57,7 +55,6 @@
   #:use-module (guix packages)
   #:use-module (guix transformations)
   #:use-module (guix utils)
-  #:use-module (misako packages binaries)
   #:use-module (misako utils)
   #:use-module (nongnu packages compression)
   #:use-module (nongnu packages fonts)
@@ -71,7 +68,6 @@
   #:use-module (radix packages pulseaudio)
   #:use-module (radix packages video)
   #:use-module (saayix packages binaries)
-  #:use-module (saayix packages emacs-xyz)
   #:use-module (saayix packages fonts)
   #:use-module (saayix packages games)
   #:use-module (saayix packages minecraft)
@@ -107,7 +103,7 @@
 
 (define-public bar
   (list morewaita-icon-theme
-        quickshell-latest/ctm
+        quickshell/ctm
         qtgraphicaleffects
         qt5compat))
 
@@ -150,29 +146,6 @@
 (define-public downloads
   (list aria2
         qbittorrent))
-
-(define-public emacs
-  (list emacs-activities
-        emacs-arei
-        emacs-catppuccin-theme
-        emacs-debbugs
-        emacs-eat
-        emacs-expand-region
-        emacs-magit
-        emacs-mc-extras
-        emacs-meow
-        emacs-modalka
-        emacs-modus-themes
-        emacs-move-text
-        emacs-multiple-cursors
-        emacs-paredit
-        emacs-parinfer-rust-mode
-        emacs-pgtk
-        emacs-tabspaces
-        emacs-vertico
-        ;; emacs-which-key
-        emacs-yasnippet
-        guile-ares-rs))
 
 (define-public file-management
   (list yazi
@@ -298,7 +271,3 @@
 (define-public typst
   (list (@ (gnu packages typst) typst)
         tinymist-bin))
-
-(define-public nix
-  (nix->guix
-    '()))

@@ -27,7 +27,7 @@
 (define-public saayix-nonfree
   (channel
     (name 'saayix-nonfree)
-    (url "https://codeberg.org/look/saayix-nonfree")
+    (url "https://codeberg.org/look/saayix-nonfree.git")
     (branch "main")
     (introduction
       (make-channel-introduction
@@ -60,7 +60,7 @@
 (define-public sops-guix
   (channel
     (name 'sops-guix)
-    (url "https://github.com/fishinthecalculator/sops-guix")
+    (url "https://github.com/fishinthecalculator/sops-guix.git")
     (branch "main")
     (introduction
       (make-channel-introduction

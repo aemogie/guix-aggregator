@@ -5,17 +5,6 @@ irc:
     libera:
         name: ENC[AES256_GCM,data:6VcC+w==,iv:+IW/yAX95Bbel9iXhwpEM4fPzCBAi0/8/FasMMj81tU=,tag:w8vkGxs1Q8LbyNzZcKiKxQ==,type:str]
         password: ENC[AES256_GCM,data:hu5VtPSM8V18NTYeu83PatzeAYUoXCfPqi3Oa9CVKuE=,iv:k9jZvbh6By08syn7TvwNOUJ9Pz7Cs8VptmSJqWMssiM=,tag:wuK/sSb0qVIY8Bmkf/eKqg==,type:str]
-ssh:
-    shadow-primary:
-        name: ENC[AES256_GCM,data:TTF8gaMN,iv:4KHzzvP5FTCN63sMjiYE5/gx8d5/AY3N688njRPLOWI=,tag:Dt1/CBDXbVbdxhR+B1WjPQ==,type:str]
-        user: ENC[AES256_GCM,data:6Ultng==,iv:hz9OzlCiERIBWyJczr9r/IVMtGlqx3EmFm7UN3tRoKE=,tag:UWRIqcr98/umDmqn1T8LjA==,type:str]
-        host-name: ENC[AES256_GCM,data:EhkX0FNdTz3lt0vyqSc=,iv:mciviv8wXV/v06UjgXQjKZngIHmllzhuSnC9J3u3L8Y=,tag:QrXpzGm5K1e8Vtv9hl8S0w==,type:str]
-        port: ENC[AES256_GCM,data:KjSp4w==,iv:W0sIOU9edbdfXXtC5RXuUB/Q1us3PpGk0t3w3ALLGdc=,tag:hw3SSFwIzFoclk8Ls+JO/Q==,type:str]
-    shadow-secondary:
-        name: ENC[AES256_GCM,data:kXVU+EVWrP/434rXT9iJaQ==,iv:Ss7NGH0bO8pQAT/zdMFY3vq22VDbCyRAQyXMXJnnWdc=,tag:NsWij/rxy1pe1dEecOeH8A==,type:str]
-        user: ENC[AES256_GCM,data:jN+zdpEufC+f,iv:kiMT0Y5534I8W358vx+26sKFiaJ6uFLDxFC9TVwoUAg=,tag:b3Bn88e0uu9tni31da0vzw==,type:str]
-        host-name: ENC[AES256_GCM,data:ZudoyH3CjSgoq3fJhe4=,iv:UpJsOpGFExdwCx1rpSEhNh//OHdXp+8QAbWkzpNgaYA=,tag:0tKQ+qG3TRocMzlWmtqzOQ==,type:str]
-        port: ENC[AES256_GCM,data:fiiiAg==,iv:gUxeJXjGkpREbbgbq9ChX2GKFoFol3Dj7QxtWvHCQKE=,tag:n+CDZIyErcsZKhvaw7j/qA==,type:str]
 aerc:
     primary:
         name: ENC[AES256_GCM,data:KbmPZUl1,iv:O4HboZW3y12wBxv749wyqXeDfqH0fgg34u+q8dXBgSs=,tag:DU9yvkD32EMjCzQwHHIDVQ==,type:str]
@@ -30,8 +19,8 @@ aerc:
         email: ENC[AES256_GCM,data:eB12c886B2KHZbw2YQe5LQ==,iv:Lju58PkgNQF+UW7dacjnNqTNZs7dTLCBaeEBcFU6BlQ=,tag:OKNijtBu0qCdxYM/Cwh2sQ==,type:str]
         password: ENC[AES256_GCM,data:Wu0VMVmk0Cjr6NldiWIJaDW8EBgIqSBe7VLCP0OxwKWIYbT2DmEXts4h2T9rVja3pWfgysvV8J8nJzUF/PtSjQ==,iv:+OvPn/dlQyD5eTExkV1jDgVdQ8E5z8srRl8oBkUWpBE=,tag:+cBAlB81eg1EW2pvMw/ipQ==,type:str]
 sops:
-    lastmodified: "2026-12-03T10:29:11Z"
-    mac: ENC[AES256_GCM,data:Swiqri3Lr8nWljBjdclYTFp99Xsf6ViE/2nIGyoutBtvJCLbqCHEHzOpYAwSei0tNHRVijMFOoBbrR5KFYSe748tjCckjg4h0ZfIZbt16jVc01B3CmLTPXd3ZnU6uoeSkxwbVaP9p2s4ROnF8IxdV8xfxOQpXQgIEaSDHg+JabQ=,iv:GHHJFtetuBGLb1uZAEeWmq+TZqg6PGMtY4fT4ocYGH4=,tag:3EPT3VOtAuWR6HEF2YTR8g==,type:str]
+    lastmodified: "2026-12-05T17:00:01Z"
+    mac: ENC[AES256_GCM,data:NHZbofjCBRtW8ngYwx/5GqGjnrxPzStVBAh726mgt/0PvYTYhg+hWnvmXAACkTJ7Z5yxuqN1GWuqrx/u06UVXePMBmHKAWrmcic0f4dc+YgjjEAnV5OCM5WPpJKTpOKgEhsC5WIK92VE7BSOWUX4gBwhIvXAoX3J76nRP2mmzk4=,iv:ljhKUuDoOXC0mgVCN1OggjV4Bv/ZqjtG+vjaAnfNyps=,tag:pdoQPyIuU9j4cVvaRtCz6w==,type:str]
     pgp:
         - created_at: "2025-05-22T12:55:34Z"
           enc: |-

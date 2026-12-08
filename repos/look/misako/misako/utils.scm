@@ -25,7 +25,6 @@
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-26)
   #:use-module (srfi srfi-43)
-  #:use-module (rosenthal utils nix)
   #:export (nvidia-operating-system
             nvidia-home-environment
             obs-nvenc
@@ -42,8 +41,7 @@
             nvidia?*
             edit
             reconfigure
-            secret
-            nix->guix))
+            secret))
 
 (define-public misako-user-home
   (let* ((user-home (getenv "HOME"))
@@ -134,27 +132,3 @@
 
 (define-syntax-rule (nvidia-operating-system exp ...)
   (nvidia-transform (operating-system exp ...)))
-
-(define %default-nix-channel "github:NixOS/nixpkgs/nixos-26.05")
-
-(define (spec-ref spec key default)
-  (if (pair? spec)
-      (let ((kv (memq key (cdr spec))))
-        (if kv (cadr kv) default))
-      default))
-
-(define* (nix->guix-one spec #:key (channel %default-nix-channel))
-  (let* ((name (if (pair? spec) (car spec) spec))
-         (name-str (symbol->string name))
-         (channel (spec-ref spec #:channel channel))
-         (command (spec-ref spec #:command name-str))
-         (run-command (spec-ref spec #:run-command name-str)))
-    (nix-shell-wrapper command
-      (list (string-append channel "#" name-str))
-      #:options '("--impure")
-      #:run-command (list run-command))))
-
-(define* (nix->guix specs #:key (channel %default-nix-channel))
-  (with-nix-profile
-    (map (lambda (spec) (nix->guix-one spec #:channel channel))
-         specs)))

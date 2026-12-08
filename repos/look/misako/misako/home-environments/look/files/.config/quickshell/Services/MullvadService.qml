@@ -13,154 +13,132 @@ Scope {
         return str.charAt(0).toUpperCase() + str.slice(1)
     }
     function set_relay(relay) {
-        setRelayProc.command = ["mullvad", "relay", "set", "location", relay]
-        setRelayProc.running = true
-        delayedReload.start()
+        if (!relay) return
+        _run(["relay", "set", "location", relay])
     }
-    function disconnect() {
-        disconnectProc.running = true
-    }
-    function connect() {
-        connectProc.running = true
-    }
+    function connect()        { _run(["connect"]) }
+    function disconnect()     { _run(["disconnect"]) }
     function toggle_connection() {
-        is_connected ? disconnect() : connect()
-        delayedReload.start()
+        (is_connected || is_transitioning) ? disconnect() : connect()
     }
-    function lockdown() {
-        lockdownProc.running = true
-    }
-    function unlockdown() {
-        unlockdownProc.running = true
-    }
-    function auto_connect() {
-        auto_connectProc.running = true
-    }
-    function unauto_connect() {
-        unauto_connectProc.running = true
-    }
-    function allow_lan() {
-        allowLanProc.running = true
-    }
-    function block_lan() {
-        blockLanProc.running = true
-    }
+    function lockdown()       { _run(["lockdown-mode", "set", "on"]) }
+    function unlockdown()     { _run(["lockdown-mode", "set", "off"]) }
+    function auto_connect()   { _run(["auto-connect", "set", "on"]) }
+    function unauto_connect() { _run(["auto-connect", "set", "off"]) }
+    function allow_lan()      { _run(["lan", "set", "allow"]) }
+    function block_lan()      { _run(["lan", "set", "block"]) }
+
     function reload() {
-        statusProc.running = true
-        statusLockdown.running = true
-        statusAutoConnect.running = true
-        statusLan.running = true
+        var queries = [statusProc, statusLockdown, statusAutoConnect, statusLan]
+        for (var i = 0; i < queries.length; i++) {
+            if (!queries[i].running) queries[i].running = true
+        }
     }
 
     property var jsonStatus: null
     property var relayList: null
 
-    readonly property string state: capitalize(jsonStatus?.state) ?? "Unknown"
+    readonly property string state: capitalize(jsonStatus?.state) || "Unknown"
     readonly property bool is_connected: state === "Connected"
+    readonly property bool is_transitioning: state === "Connecting" || state === "Disconnecting"
     property bool locked_down
     property bool is_auto_connect
     property bool is_lan_allowed
-    readonly property string country: capitalize(jsonStatus?.details?.location?.country) ?? "Unknown country"
+    readonly property string country: capitalize(jsonStatus?.details?.location?.country) || "Unknown country"
     readonly property string hostname: jsonStatus?.details?.location?.hostname ?? "Unknown hostname"
 
-    ReloadProcess {
-        id: setRelayProc
-        running: false
+    function _run(args) {
+        actionComponent.createObject(root, {
+            label: args.join(" "),
+            command: ["mullvad"].concat(args),
+            running: true
+        })
     }
+
+    function _startSettling() {
+        settleTimer.ticks = 0
+        settleTimer.restart()
+    }
+
+    onJsonStatusChanged: {
+        if (is_transitioning && !settleTimer.running) _startSettling()
+    }
+
+    Component.onCompleted: {
+        reload()
+        relayListProc.running = true
+    }
+
+    Component {
+        id: actionComponent
+
+        Process {
+            property string label: ""
+
+            onExited: (exitCode, exitStatus) => {
+                if (exitCode !== 0)
+                    console.warn("Mullvad: `" + label + "` failed with exit code " + exitCode)
+                root._startSettling()
+                destroy()
+            }
+        }
+    }
+
     Process {
         id: relayListProc
         command: ["mullvad", "relay", "list"]
-        running: true
         stdout: StdioCollector {
-            onStreamFinished: root.relayList = this.text
+            onStreamFinished: root.relayList = text
         }
     }
     Process {
         id: statusProc
         command: ["mullvad", "status", "--json"]
-        running: true
         stdout: StdioCollector {
-            onStreamFinished: root.jsonStatus = JSON.parse(this.text)
+            onStreamFinished: {
+                try {
+                    root.jsonStatus = JSON.parse(text)
+                } catch (e) {
+                    root.jsonStatus = null
+                }
+            }
         }
     }
     Process {
         id: statusLockdown
         command: ["mullvad", "lockdown-mode", "get"]
-        running: true
         stdout: StdioCollector {
-            onStreamFinished: root.locked_down = this.text?.includes(": on") ?? false
+            onStreamFinished: root.locked_down = text.includes(": on")
         }
     }
     Process {
         id: statusAutoConnect
         command: ["mullvad", "auto-connect", "get"]
-        running: true
         stdout: StdioCollector {
-            onStreamFinished: root.is_auto_connect = this.text?.includes(": on") ?? false
+            onStreamFinished: root.is_auto_connect = text.includes(": on")
         }
     }
     Process {
         id: statusLan
         command: ["mullvad", "lan", "get"]
-        running: true
         stdout: StdioCollector {
-            onStreamFinished: root.is_lan_allowed = this.text?.includes(": allow") ?? false
+            onStreamFinished: root.is_lan_allowed = text.includes(": allow")
         }
     }
-    ReloadProcess {
-        id: disconnectProc
-        command: ["mullvad", "disconnect"]
-        running: false
-    }
-    ReloadProcess {
-        id: connectProc
-        command: ["mullvad", "connect"]
-        running: false
-    }
-    ReloadProcess {
-        id: lockdownProc
-        command: ["mullvad", "lockdown-mode", "set", "on"]
-        running: false
-    }
-    ReloadProcess {
-        id: unlockdownProc
-        command: ["mullvad", "lockdown-mode", "set", "off"]
-        running: false
-    }
-    ReloadProcess {
-        id: auto_connectProc
-        command: ["mullvad", "auto-connect", "set", "on"]
-        running: false
-    }
-    ReloadProcess {
-        id: unauto_connectProc
-        command: ["mullvad", "auto-connect", "set", "off"]
-        running: false
-    }
-    ReloadProcess {
-        id: allowLanProc
-        command: ["mullvad", "lan", "set", "allow"]
-        running: false
-    }
-    ReloadProcess {
-        id: blockLanProc
-        command: ["mullvad", "lan", "set", "block"]
-        running: false
-    }
-    Timer {
-        id: delayedReload
-        property int count: 0
 
-        interval: 1000
-        running: false
+    Timer {
+        id: settleTimer
+        property int ticks: 0
+        readonly property int minTicks: 3
+        readonly property int maxTicks: 60
+
+        interval: 500
         repeat: true
         onTriggered: {
-            count++;
+            ticks++
             root.reload()
-            if (count >= 3) {
-                delayedReload.stop()
-                count = 0
-            }
+            if (ticks >= maxTicks || (ticks >= minTicks && !root.is_transitioning))
+                stop()
         }
     }
     Timer {
@@ -169,10 +147,5 @@ Scope {
         running: true
         repeat: true
         onTriggered: root.reload()
-    }
-    component ReloadProcess: Process {
-        onExited: (exitCode, exitStatus) => {
-            exitCode === 0 ? root.reload() : print("Mullvad Error")
-        }
     }
 }

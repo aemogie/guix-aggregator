@@ -35,7 +35,7 @@ In many cases, it is desirable to share configuration settings across multiple o
 
 - [base](https://codeberg.org/look/misako/src/branch/main/misako/operating-systems/base.scm)
   * The base operating system from which all the previous inherit from.
-  * Uses `opendoas-service-type`, available in the [radix channel](https://codeberg.org/anemofilia/radix), for declaratively setting up the rules for `doas`, a minimal replacement for `sudo`.
+  * Uses `opendoas-service-type` for declaratively setting up the rules for `doas`, a minimal replacement for `sudo`.
   * No use of `%base-services` or `%base-packages`, every package and service is declared explicitly, since it makes more sense to declare what you want, rather than what you don't.
 
 ### Home Environments
@@ -44,7 +44,7 @@ In many cases, it is desirable to share configuration settings across multiple o
   * Uses `home-directories-service-type`, from radix channel, to declaratively ensure the existence of certain home subdirectories.
   * Uses `home-repositories-service-type`, from radix channel, to declaratively ensure the existence of certain cloned repositories.
   * Avoid dotfiles by opting for [XDG](https://www.freedesktop.org/wiki/) compliant software, setting environment variables and/or explicitly passing configuration files and/or parameters to commands, which are then aliased.
-  * Uses the [Hyprland](https://github.com/hyprwm/Hyprland/) window manager together with a bar written in [eww](https://elkowar.github.io/eww/eww.html), available in the [saayix channel](https://codeberg.org/look/saayix).
+  * Uses the [Hyprland](https://github.com/hyprwm/Hyprland/) window manager together with a bar written in quickshell.
   * Uses `home-sops-secrets-service-type`, available in the [sops-guix channel](https://github.com/fishinthecalculator/sops-guix), to manage secrets needed to ease the usage of the setup.
   * No use of `%base-home-services`, since it makes more sense to declare what you want than what you don't.
   * For anyone looking for dotfiles, these can be found [here](https://codeberg.org/look/misako/src/branch/main/misako/home-environments/look/files).

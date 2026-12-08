@@ -45,7 +45,6 @@
   #|Rosenthal|#
   #:use-module (rosenthal home services desktop)
   #:use-module (rosenthal services desktop)
-  #:use-module (rosenthal services nix)
   #|Saayix Home Services|#
   #:use-module (saayix services home dotfiles)
   #:use-module (saayix-nonfree services home spotify)
@@ -73,7 +72,6 @@
              packages:mail
              packages:messaging
              packages:news
-             packages:nix
              packages:notifications
              packages:password
              packages:pdf
@@ -132,9 +130,6 @@
         ; (service home-hyprland-service-type
         ;   (home-hyprland-configuration
         ;     (package hyprland)))
-
-        #|Nix|#
-        (service home-nix-search-paths-service-type)
 
         (service home-dotfiles-service-type
           (home-dotfiles-configuration
@@ -253,7 +248,6 @@
             ("QT_QPA_PLATFORM"     . "wayland")
             #|GTK|#
             ;; ("GTK_IM_MODULE"       . "simple")
-            ("NIXPKGS_ALLOW_UNFREE" . "1")
             #|NVIDIA|#
             ,@(if (not nvidia?) '()
                 `(("QT_WAYLAND_DISABLE_WINDOWDECORATION" . "1")
@@ -367,8 +361,6 @@
       (modify-services ((@@ (gnu home) home-environment-default-essential-services) this-home-environment)
         (home-fontconfig-service-type
          _ => '("/run/current-system/profile/share/fonts"
-                "~/.guix-home/profile/share/fonts"
-                "/nix/var/nix/profiles/guix-system-nix-profile/share/fonts"
-                "/var/tmp/guix-home-nix-profile/share/fonts"))))))
+                "~/.guix-home/profile/share/fonts"))))))
 
 look
