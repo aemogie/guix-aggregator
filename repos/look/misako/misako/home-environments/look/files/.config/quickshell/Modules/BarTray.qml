@@ -10,33 +10,41 @@ BorderBarModule {
     visible: repeater.count > 0
 
     Row {
-        spacing: 4
+        spacing: 0
         Repeater {
             id: repeater
             model: SystemTray.items
-            IconImage {
-                id: item
+            Surface {
+                id: slot
                 required property SystemTrayItem modelData
 
-                property var menu: modelData.menu
+                property var trayMenu: modelData.menu
 
-                source: modelData.icon
-                implicitSize: 18
+                radius: 8
+                implicitWidth: icon.implicitWidth + 6
+                implicitHeight: icon.implicitHeight + 6
+
+                IconImage {
+                    id: icon
+                    anchors.centerIn: parent
+                    source: slot.modelData.icon
+                    implicitSize: 18
+                }
 
                 QsMenuAnchor {
-                    id: menu
-                    menu: item.menu
+                    id: anchorMenu
+                    menu: slot.trayMenu
                     anchor {
-                        item: item
+                        item: slot
                         edges: Edges.Bottom
                     }
                 }
                 InteractArea {
                     onLeftClick: {
-                        item.modelData.activate()
+                        slot.modelData.activate()
                     }
                     onRightClick: {
-                        menu.open()
+                        anchorMenu.open()
                     }
                 }
             }

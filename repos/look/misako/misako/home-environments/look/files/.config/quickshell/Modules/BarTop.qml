@@ -23,8 +23,8 @@ Variants {
         }
 
         margins {
-            left: Theme.vars.sideSize * 2
-            right: Theme.vars.sideSize * 2
+            left: Theme.vars.barSideMargin
+            right: Theme.vars.barSideMargin
         }
 
         color: "transparent"

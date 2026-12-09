@@ -39,6 +39,11 @@ RowLayout {
         id: sw
         onToggled: parent.toggled(checked)
         implicitWidth: swBg.width
+        hoverEnabled: true
+
+        HoverHandler {
+            cursorShape: Qt.PointingHandCursor
+        }
 
         indicator: Rectangle {
             id: swBg
@@ -47,10 +52,10 @@ RowLayout {
             implicitWidth: 50
             implicitHeight: 27
             radius: 15
-            color: sw.checked ? Theme.vars.colorFill : Theme.vars.colorHollow
+            color: Theme.interact(sw.checked ? Theme.vars.colorFill : Theme.vars.colorHollow, sw.hovered, sw.down)
 
             Behavior on color {
-                ColorAnimation { duration: 200 }
+                ColorAnimation { duration: Theme.vars.hoverDur; easing.type: Theme.vars.hoverEasing }
             }
 
             Rectangle {

@@ -97,11 +97,10 @@ GridLayout {
     Repeater {
         model: root.filteredServers
 
-        delegate: WrapperRectangle {
+        delegate: WrapperSurface {
             Layout.fillWidth: true
-            radius: Theme.vars.roundness
             // color: index % 2 === 0 ? "#1e1e2e" : "#2a2a3e"
-            color: MullvadService.hostname === modelData.name ? Theme.vars.colorFill : Theme.vars.colorMain
+            baseColor: MullvadService.hostname === modelData.name ? Theme.vars.colorFill : Theme.vars.colorMain
             border.color: "#444466"
             border.width: 1
             margin: 5

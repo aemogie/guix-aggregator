@@ -8,11 +8,11 @@ Scope {
     id: root
 
     PwObjectTracker {
-        objects: [ Pipewire.defaultAudioSink ]
+        objects: Pipewire.defaultAudioSink ? [ Pipewire.defaultAudioSink ] : []
     }
 
     Connections {
-        target: Pipewire.defaultAudioSink?.audio
+        target: Pipewire.defaultAudioSink?.audio ?? null
 
         function onVolumeChanged() {
             root.shouldShowOsd = true;
@@ -75,7 +75,7 @@ Scope {
                                 bottom: parent.bottom
                             }
 
-                            implicitWidth: parent.width * (Pipewire.defaultAudioSink?.audio.volume ?? 0)
+                            implicitWidth: parent.width * (Pipewire.defaultAudioSink?.audio?.volume ?? 0)
                             radius: parent.radius
                         }
                     }

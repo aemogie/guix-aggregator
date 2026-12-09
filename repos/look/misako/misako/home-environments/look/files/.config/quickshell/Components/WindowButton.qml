@@ -4,13 +4,12 @@ import Quickshell
 import "."
 import ".."
 
-Rectangle {
+Surface {
     id: root
 
     property string text: ""
 
-    radius: Theme.vars.roundness
-    color: Theme.vars.colorFill
+    baseColor: Theme.vars.colorFill
     Layout.fillWidth: true
     implicitHeight: 30
 

@@ -54,8 +54,8 @@ Variants {
                     shadowColor: "#ff000000"
                     shadowVerticalOffset: 0
                     shadowHorizontalOffset: 0
-                    blurMax: 20
-                    shadowBlur: 1.3
+                    blurMax: Theme.vars.shadowBlurMax
+                    shadowBlur: Theme.vars.shadowBlur
                 }
 
                 Rectangle {

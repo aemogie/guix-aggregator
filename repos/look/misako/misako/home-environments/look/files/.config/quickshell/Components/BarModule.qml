@@ -5,7 +5,7 @@ import Quickshell.Widgets
 import QtQuick.Controls
 import ".."
 
-WrapperRectangle {
+WrapperSurface {
     id: root
 
     default property alias contents: innerLayout.data
@@ -18,7 +18,7 @@ WrapperRectangle {
     property int icon_extra_spacing: 0
     property int pixelSize: text.font.pixelSize
 
-    color: Theme.vars.colorAccent
+    baseColor: Theme.vars.colorAccent
     radius: Theme.vars.roundness
     leftMargin: Theme.vars.barModuleSideMargin
     rightMargin: Theme.vars.barModuleSideMargin

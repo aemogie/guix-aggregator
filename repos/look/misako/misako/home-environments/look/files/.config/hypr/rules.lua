@@ -17,7 +17,7 @@ hl.workspace_rule({
 })
 
 hl.layer_rule({
-    match = { namespace = "notifications" },
+    match = { namespace = "notification-panel" },
     no_screen_share = true
 })
 

@@ -6,6 +6,20 @@ import Quickshell
 Scope {
     property alias vars: limao
 
+    function interact(base, hovered, pressed) {
+        const amount = pressed ? vars.pressAmount : hovered ? vars.hoverAmount : 0
+        const tint = vars.colorInteract
+        const a = amount + base.a * (1 - amount)
+        if (a <= 0) return base
+        const keep = base.a * (1 - amount)
+        return Qt.rgba(
+            (tint.r * amount + base.r * keep) / a,
+            (tint.g * amount + base.g * keep) / a,
+            (tint.b * amount + base.b * keep) / a,
+            a
+        )
+    }
+
     QtObject {
         id: limao
         readonly property int sideSize: 6
@@ -15,7 +29,11 @@ Scope {
         readonly property int roundness: 14
         readonly property int hyprlandGapsOut: 10
 
-        /* Font */
+        readonly property int barSideMargin: sideSize * 2
+
+        readonly property int shadowBlurMax: 20
+        readonly property real shadowBlur: 1.3
+
         readonly property string fontFamily: "Inter Variable"
         readonly property int fontSize: 14
 
@@ -26,6 +44,20 @@ Scope {
         readonly property color colorFont: "#000000"
         readonly property color colorDeselected: "#000000"
         readonly property color colorSelected: Qt.lighter(colorAccent, 1.5)
+        readonly property color colorInteract: colorFont
+
+        readonly property real hoverAmount: 0.08
+        readonly property real pressAmount: 0.16
+        readonly property int hoverDur: 140
+        readonly property var hoverEasing: Easing.OutCubic
+
+        readonly property var audioStreamBlacklist: ["ncpamixer"]
+        readonly property bool volumeScrollEnabled: false
+
+        readonly property int popupOpenDur: 260
+        readonly property int popupCloseDur: 180
+        readonly property int expandDur: 180
+        readonly property var expandEasing: Easing.OutCubic
 
         readonly property int shadowMarg: 6
         readonly property int notificationDur: 700

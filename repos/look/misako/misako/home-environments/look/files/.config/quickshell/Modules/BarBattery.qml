@@ -6,6 +6,14 @@ import "../Components"
 CleanBarModule {
     id: root
 
+    property string supplyPath: "/sys/class/power_supply/BAT0"
+    property int pollInterval: 5000
+
+    readonly property bool hasBattery: probe.loaded
+    readonly property int _capacity: hasBattery ? Math.max(0, Math.min(100, parseInt(capacity.text()) || 0)) : 0
+    readonly property string _status: hasBattery ? status.text().trim() : ""
+    readonly property bool _charging: _status === "Charging" || _status === "Full"
+
     visible: hasBattery
     width: visible ? implicitWidth : 0
 
@@ -13,10 +21,6 @@ CleanBarModule {
     fam: "nf"
     usage: _capacity / 100.0
     icon_extra_spacing: 3
-
-    property bool hasBattery: false
-    property int  _capacity: 0
-    property bool _charging: false
 
     function _batteryIcon() {
         if (_capacity > 90) return "󰁹"
@@ -31,41 +35,39 @@ CleanBarModule {
         return "󰁺"
     }
 
-    InteractArea {
-        onLeftClick: Hyprland.dispatch(`hl.dsp.exec_cmd('exec hyprctl notify 1 5000 0 Battery: ${root._capacity}%')`)
-        onRightClick: Hyprland.dispatch(`hl.dsp.exec_cmd('exec hyprctl notify 1 5000 0 Status: ${root._charging ? "Charging" : "Discharging"}')`)
+    FileView {
+        id: probe
+        path: root.supplyPath + "/capacity"
+        blockLoading: true
+        printErrors: false
     }
 
     FileView {
-        id: capacityFile
-        path: "/sys/class/power_supply/BAT0/capacity"
-        onLoaded: {
-            const val = parseInt(text().trim())
-            if (!isNaN(val)) {
-                root.hasBattery = true
-                root._capacity  = val
-            }
-        }
-        onLoadFailed: root.hasBattery = false
+        id: capacity
+        path: root.hasBattery ? root.supplyPath + "/capacity" : ""
+        blockLoading: true
+        printErrors: false
     }
 
     FileView {
-        id: statusFile
-        path: "/sys/class/power_supply/BAT0/status"
-        onLoaded: {
-            const s = text().trim().toLowerCase()
-            root._charging = (s === "charging" || s === "full")
-        }
+        id: status
+        path: root.hasBattery ? root.supplyPath + "/status" : ""
+        blockLoading: true
+        printErrors: false
     }
 
     Timer {
-        interval: 10000
-        running: true
+        interval: root.pollInterval
         repeat: true
-        triggeredOnStart: true
+        running: root.hasBattery
         onTriggered: {
-            capacityFile.reload()
-            statusFile.reload()
+            capacity.reload()
+            status.reload()
         }
+    }
+
+    InteractArea {
+        onLeftClick: Hyprland.dispatch(`hl.dsp.exec_cmd('exec hyprctl notify 1 5000 0 Battery: ${root._capacity}%')`)
+        onRightClick: Hyprland.dispatch(`hl.dsp.exec_cmd('exec hyprctl notify 1 5000 0 Status: ${root._charging ? "Charging" : "Discharging"}')`)
     }
 }

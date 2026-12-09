@@ -18,7 +18,7 @@ CleanBarModule {
                 required property var modelData
                 readonly property var model: modelData
 
-                border.color: ws.model?.focused ? Theme.vars.colorFill : Theme.vars.colorHollow
+                borderBase: ws.model?.focused ? Theme.vars.colorFill : Theme.vars.colorHollow
                 InteractArea {
                     onLeftClick: Hyprland.dispatch(`hl.dsp.focus({ workspace = ${ws.model?.name} })`)
                 }
