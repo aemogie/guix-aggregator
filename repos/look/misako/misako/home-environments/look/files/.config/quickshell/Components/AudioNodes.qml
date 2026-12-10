@@ -31,17 +31,26 @@ Scope {
         return ""
     }
 
-    function blacklisted(node) {
-        const list = Theme.vars.audioStreamBlacklist
+    function hiddenByPattern(node, kind) {
+        const table = Theme.vars.audioHidden
+        const list = table ? table[kind] : null
         if (!list || list.length === 0) return false
-        const name = nameOf(node).toLowerCase()
-        return list.some(entry => String(entry).toLowerCase() === name)
+        const fields = [nameOf(node), node.name, node.description, node.nickname]
+            .filter(f => typeof f === "string" && f !== "")
+        return list.some(entry => {
+            let re
+            try {
+                re = new RegExp(String(entry), "i")
+            } catch (e) {
+                return false
+            }
+            return fields.some(f => re.test(f))
+        })
     }
 
     function select(kind) {
         root.revision
-        const stream = kind === "playback" || kind === "capture"
-        return root.all.filter(n => root.kindOf(n) === kind && !(stream && root.blacklisted(n)))
+        return root.all.filter(n => root.kindOf(n) === kind && !root.hiddenByPattern(n, kind))
     }
 
     function prop(node, key) {
@@ -58,6 +67,16 @@ Scope {
 
     function iconOf(node) {
         return prop(node, "application.icon-name") || prop(node, "media.icon-name") || prop(node, "application.process.binary")
+    }
+
+    function iconCandidates(node) {
+        return [
+            prop(node, "application.icon-name"),
+            prop(node, "media.icon-name"),
+            prop(node, "application.process.binary"),
+            prop(node, "application.name"),
+            node.name
+        ].filter(c => c !== "")
     }
 
     function byName(name, kind) {

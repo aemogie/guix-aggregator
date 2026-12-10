@@ -51,7 +51,12 @@ Scope {
         readonly property int hoverDur: 140
         readonly property var hoverEasing: Easing.OutCubic
 
-        readonly property var audioStreamBlacklist: ["ncpamixer"]
+        readonly property var audioHidden: ({
+            sink: ["^fluxer-direct-capture.*$"],
+            source: [],
+            playback: ["^ncpamixer$"],
+            capture: ["^ncpamixer$"]
+        })
         readonly property bool volumeScrollEnabled: false
 
         readonly property int popupOpenDur: 260

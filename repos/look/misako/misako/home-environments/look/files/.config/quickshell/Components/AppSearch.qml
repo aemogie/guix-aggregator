@@ -100,6 +100,18 @@ Singleton {
         return bestFp;
     }
 
+    function findIcon(candidates) {
+        for (const c of candidates) {
+            if (!c) continue;
+            const waitaPath = waitaIconPath(c);
+            if (waitaPath !== "") return "file://" + waitaPath;
+            const hiPath = hicolorIconPath(c);
+            if (hiPath !== "") return "file://" + hiPath;
+            if (iconExists(c)) return Quickshell.iconPath(c, true);
+        }
+        return "";
+    }
+
     function guessIcon(str) {
         if (!str || str.length == 0) return Quickshell.iconPath("image-missing");
         const waitaPath = waitaIconPath(str);

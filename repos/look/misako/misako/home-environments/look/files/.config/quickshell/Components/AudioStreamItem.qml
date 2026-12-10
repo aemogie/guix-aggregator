@@ -20,7 +20,10 @@ Rectangle {
     readonly property var peer: catalog.peerOf(node)
     readonly property var fallback: catalog.kindOf(node) === "playback" ? catalog.defaultSink : catalog.defaultSource
     readonly property var shownPeer: pendingPeer || peer || fallback
-    readonly property string iconName: catalog.iconOf(node)
+    readonly property string iconSource: {
+        AppSearch.iconsReady
+        return AppSearch.findIcon(catalog.iconCandidates(node))
+    }
 
     onExpandedChanged: {
         if (!scroller) return
@@ -70,7 +73,7 @@ Rectangle {
 
             IconImage {
                 implicitSize: 28
-                source: Quickshell.iconPath(root.iconName || "audio-x-generic", "audio-x-generic")
+                source: root.iconSource || Quickshell.iconPath("audio-x-generic", true)
             }
 
             ColumnLayout {
