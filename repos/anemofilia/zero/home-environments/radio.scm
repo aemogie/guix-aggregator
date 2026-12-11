@@ -13,6 +13,7 @@
   #|S|# #:use-module (gnu home services shepherd)
         #:use-module (gnu home services ssh)
         #:use-module (gnu home services sound)
+  #|X|# #:use-module (gnu home services xdg)
 
   #|GNU packages|#
   #|F|# #:use-module (gnu packages fonts)
@@ -47,7 +48,6 @@
   #|R|# #:use-module (radix home services repl)
   #|S|# #:use-module (radix home services shells)
         #:use-module (radix home services shepherd)
-  #|X|# #:use-module (radix home services xdg)
 
   #|Radix packages|#
   #|F|# #:use-module (radix packages fish-xyz)
@@ -96,7 +96,7 @@
                                  ('kak.desktop mime-types:editor)
                                  ('lf.desktop mime-types:file-manager)
                                  ('mpv.desktop mime-types:audio+video)
-                                 ('oculante.desktop mime-types:image)
+                                 ('imv.desktop mime-types:image)
                                  ('sioyek.desktop mime-types:document)))))
 
             #|Font services|#
@@ -111,7 +111,7 @@
                                   font-adobe-source-serif
                                   font-dejavu
                                   font-openmoji
-                                  font-juliamono
+                                  font-nerd-symbols
                                   font-meslo-lg
                                   font-wqy-zenhei))
             (simple-service 'default-fonts
@@ -119,18 +119,20 @@
                             `((alias
                                 (family "Monospace")
                                 (prefer
+                                  (family "Symbols Nerd Font")
                                   (family "OpenMoji Color")
-                                  (family "Meslo LG M DZ")
-                                  (family "JuliaMono Regular")))
+                                  (family "Meslo LG M DZ")))
                               (alias
                                 (family "Serif")
                                 (prefer
+                                  (family "Symbols Nerd Font")
                                   (family "OpenMoji Color")
                                   (family "Source Serif Pro")
                                   (family "JuliaMono Regular")))
                               (alias
                                 (family "SansSerif")
                                 (prefer
+                                  (family "Symbols Nerd Font")
                                   (family "OpenMoji Color")
                                   (family "Source Sans CN Pro")
                                   (family "Source Sans JP Pro")
@@ -159,6 +161,8 @@
                        ("resources/artwork/guix-artwork"
                         ,(codeberg-url "guix" "artwork"))
                        #|Code|#
+                       ("projects/code/scm/gliver"
+                        ,(codeberg-url "ebeem" "gliver"))
                        ("projects/code/scm/guix"
                         ,(codeberg-url "guix"))
                        ("projects/code/scm/radix"

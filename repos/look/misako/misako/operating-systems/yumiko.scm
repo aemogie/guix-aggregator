@@ -23,6 +23,7 @@
   #:use-module (gnu services containers)
   #:use-module (gnu services cuirass)
   #:use-module (gnu services databases)
+  #:use-module (gnu services desktop)
   #:use-module (gnu services docker)
   #:use-module (gnu services guix)
   #:use-module (gnu services linux)
@@ -38,6 +39,7 @@
   #|Saayix|#
   #:use-module (saayix services system nvidia-unload)
   #:use-module (saayix services system fake-store)
+  #:use-module (saayix-nonfree packages video)
   #|SOPS|#
   #:use-module (sops secrets)
   #|SOPS Service|#
@@ -110,6 +112,11 @@
                (list `("modprobe.d/v4l2loopback.conf"
                        ,(plain-file "v4l2loopback.conf"
                           "options v4l2loopback devices=1 exclusive_caps=1 card_label=\"VirtualCam\""))))
+
+             (service gpu-screen-recorder-service-type
+               (gpu-screen-recorder-configuration
+                 (package (gpu-screen-recorder-nvidia
+                            #:cuda-path "$HOME/.guix-home/profile/lib"))))
 
              #|Persistent Files|#
              (extra-special-file "/etc/system.scm"

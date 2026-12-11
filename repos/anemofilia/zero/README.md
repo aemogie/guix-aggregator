@@ -32,8 +32,7 @@ system, for example `buer`, should be in `operating-systems/buer/` and `operatin
     - snapshots for `/home`;
     - this setup avoids completely the need for partition resizes if the memory usage isn't distributed as
       initially expected.
-  * Uses `opendoas-service-type`, available in the [radix channel](https://codeberg.org/anemofilia/radix), for declaratively setting up the rules for
-    `doas`, a minimal replacement for `sudo`.
+  * Uses `opendoas-service-type` for declaratively setting up the rules for `doas`, a minimal replacement for `sudo`.
   * Uses `thinkfan-service-type`, available in the radix channel, for thinkpad fan control.
   * No use of `%base-services` or `%base-packages`, every package and service is declared explicitly, since
     it makes more sense to declare what you want than what you don't.

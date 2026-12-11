@@ -56,8 +56,8 @@
   #|V|# #:use-module (gnu packages version-control)
         #:use-module (gnu packages video)
   #|W|# #:use-module (gnu packages web)
-        #:use-module (gnu packages window-management)
   #|X|# #:use-module (gnu packages xdisorg)
+  #|Z|# #:use-module (gnu packages zig-xyz)
 
   #|Guix|#
   #|C|# #:use-module (guix channels)
@@ -75,7 +75,6 @@
   #|F|# #:use-module (radix packages fish-xyz)
         #:use-module (radix packages freedesktop)
   #|G|# #:use-module (radix packages games)
-  #|I|# #:use-module (radix packages image-viewers)
   #|K|# #:use-module (radix packages kak-xyz)
   #|M|# #:use-module (radix packages music)
   #|P|# #:use-module (radix packages password-utils)
@@ -123,10 +122,10 @@
         #|terminals  |# foot
         #|toys       |# wayneko
         #|video      |# wf-recorder
-        #|wm         |# eww fnott lswt river-bedload rivercarro wbg wlr-randr
+        #|wm         |# gliver
         #|web        |# jq
         #|xdisorg    |# fuzzel-lowercase gammastep-minimal wl-clipboard wlrctl
-        #|zig-xyz    |# river-minimal))
+        #|zig-xyz    |# river))
 
 (define development
   (list #|admin         |# tree
@@ -173,14 +172,14 @@
         #|haskell-apps|# hoogle))
 
 (define image
-  (list #|image-viewers|# oculante
+  (list #|image-viewers|# imv
         #|ocr          |# tesseract-ocr))
 
 (define messaging
   (let* ((channels
           (list (channel
                  (inherit channel:guix)
-                 (commit "0c8e1042f684c7f2733ced97c26e660afae13540"))))
+                 (commit "173a766c468d5e992c000f202337cadd1674815a"))))
          (inferior (inferior-for-channels channels))
          (telegram-desktop
           (car (lookup-inferior-packages inferior "telegram-desktop"))))
@@ -291,7 +290,7 @@
 
 (define emacs:org
   (list emacs-org-appear emacs-org-auto-tangle emacs-org-fragtog emacs-org-present
-        emacs-org-roam emacs-org-modern emacs-olivetti emacs-toc-org)) ;emacs-org-pdftools
+        emacs-org-roam emacs-org-modern emacs-olivetti emacs-toc-org))
 
 (define emacs:studying
   (list emacs-gnosis

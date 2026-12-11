@@ -67,6 +67,7 @@
   #:use-module (radix packages music)
   #:use-module (radix packages pulseaudio)
   #:use-module (radix packages video)
+  #:use-module (saayix packages audio)
   #:use-module (saayix packages binaries)
   #:use-module (saayix packages fonts)
   #:use-module (saayix packages games)
@@ -250,7 +251,7 @@
         ncpamixer
         helvum
         playerctl
-        easyeffects))
+        easyeffects/latest))
 
 (define-public terminals
   (list ghostty
