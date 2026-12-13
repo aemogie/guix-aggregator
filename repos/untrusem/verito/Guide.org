@@ -1,0 +1,144 @@
+# SPDX-FileCopyrightText: 2025 Untrusem <mysticmoksh@riseup.net>
+#
+# SPDX-License-Identifier: BY-NC-SA4.0
+
+So this files serves as the record for the things I learn about Guix, also serves as a changelog for stuff
+
+* Gotchas
+
+** Reebot --kexec
+
+If your drive is encrypted, when you run this command, you will see a
+blank screen after it reboots, you have to put your password in the
+screen and Press =Enter=, then it will reboot normally.
+
+/hako from #guix@libera.chat/
+
+** System Testing
+
+When I reconfigure my systems with =guix reconfigure=, the container option is better than vm as I ran out of memory on the vm one
+
+** ssh-askpass error when switching display server like from x11 to wayland
+
+#+begin_example
+ssh_askpass: exec(/gnu/store/apjqdwz00w2dbxv42mrzjc0ncj1y4bji-openssh-10.0p1/libexec/ssh-askpass): No such file or directory
+#+end_example
+
+So it was giving me this error, I found out this is managed by a separate program not openssh, in x11 it was =x11-ssh-askpass= so I installed =lxqt-openssh-askpass= for wayland equivalent
+
+** Guix local import module failure
+So I get `package not found` `no code for module` error on a regular basis, solution is:-
+
+Turns out i need to be present in the correct path, for (verito pcakage system) file i need to be in the directory one above the verito one
+
+** Project.el hanging
+just put directories with a billion files in gitignore
+
+* Faq
+
+** How to Set up Bluetooth
+
+- To Setup bluetooth, just add =(service bluetooth-service-type)= to system and reconfigure.
+
+** How to check size of a program
+=guix size <program>=
+
+** TODO How to setup keyring?
+** TODO How to have dark mode in applications?
+** TODO How to launch applications without using Terminal?
+
+** TODO Set up fish shell
+** DONE Remove gnome login manager, instead use shell login$
+** channels
+#+begin_src scheme
+         (channel
+        (name 'rustup)
+        (url "https://github.com/declantsien/guix-rustup")
+        (introduction
+         (make-channel-introduction
+          "325d3e2859d482c16da21eb07f2c6ff9c6c72a80"
+          (openpgp-fingerprint
+           "F695 F39E C625 E081 33B5  759F 0FC6 8703 75EF E2F5"))))
+
+       ;; (channel
+       ;;	(name 'rde)
+       ;;	(url "https://git.sr.ht/~abcdw/rde")
+       ;;	(introduction
+       ;;	 (make-channel-introduction
+       ;;	  "257cebd587b66e4d865b3537a9a88cccd7107c95"
+       ;;	  (openpgp-fingerprint
+       ;;	   "2841 9AC6 5038 7440 C7E9  2FFA 2208 D209 58C1 DEB0"))))
+       ;; (channel
+       ;;  (name 'emacs-master)
+       ;;  (url "https://github.com/gs-101/emacs-master.git")
+       ;;  (branch "main")
+       ;;  (introduction
+       ;;   (make-channel-introduction
+       ;;    "568579841d0ca41a9d222a2cfcad9a7367f9073b"
+       ;;    (openpgp-fingerprint
+       ;;     "3049 BF6C 0829 94E4 38ED  4A15 3033 E0E9 F7E2 5FE4"))))
+       ;; (channel
+       ;;	(name 'guix-android)
+       ;;	(url "https://framagit.org/tyreunom/guix-android.git")
+       ;;	(introduction
+       ;;	 (make-channel-introduction
+       ;;	  "d031d039b1e5473b030fa0f272f693b469d0ac0e"
+       ;;	  (openpgp-fingerprint
+       ;;	   "1EFB 0909 1F17 D28C CBF9  B13A 53D4 57B2 D636 EE82"))))
+#+end_src
+** ambiguous packages warnng
+
+saayix and radix gives = waybar warnings, this package also gives warning while searchin and home actions
+#+begin_src example
+  guix search: warning: ambiguous package specification `waybar'
+guix search: warning: choosing waybar@0.13.0 from gnu/packages/wm.scm:2554:2
+guix search: warning: ambiguous package specification `waybar'
+guix search: warning: choosing waybar@0.13.0 from gnu/packages/wm.scm:2554:2
+#+end_src
+
+#+begin_src example
+  guix home: warning: ambiguous package specification `waybar'
+guix home: warning: choosing waybar@0.13.0 from gnu/packages/wm.scm:2554:2
+guix home: warning: ambiguous package specification `waybar'
+guix home: warning: choosing waybar@0.13.0 from gnu/packages/wm.scm:2554:2
+guix home: warning: ambiguous package specification `waybar'
+guix home: warning: choosing waybar@0.13.0 from gnu/packages/wm.scm:2554:2
+#+end_src
+
+small-guix pull two other channels, this package does not give warning while search but in home actions
+#+begin_src example
+  guix home: warning: ambiguous package specification `xdg-desktop-portal-gtk'
+guix home: warning: choosing xdg-desktop-portal-gtk@1.14.1 from gnu/packages/freedesktop.scm:3393:2
+#+end_src
+
+* Snippets
+** Disable autospawn by pulseaudio
+#+begin_src scheme
+  (pulseaudio-service-type config => (pulseaudio-configuration
+                                      (inherit config)
+                                      (client-conf
+                                       (append
+                                        (pulseaudio-configuration-client-conf config)
+                                        '((autospawn . no))))))
+
+#+end_src
+
+* Changelog
+
+** Reconstruction
+This is my first major reconstruction of my Guix config (hopefully the last)
+I have add licenses to the files too.
+
+*** System Config
+- Bisect the config is Org format in separate source block with the use of org noweb syntax
+- Switch to Guix Gexp system
+- Switch to Niri as the WM, with inferior packages from rust-team branch
+- Remove Gdm
+- Use Greetd as login manager
+- Use Nonguix Transformations for kernel and substitutes
+
+*** Home Config
+- Use same syntax as system config
+- Use niri inferior
+
+  %ds - this mean %desktop-services 

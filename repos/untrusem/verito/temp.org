@@ -1,0 +1,69 @@
+These are desktop services
+
+*** Dbus (%ds)
+
+#+begin_src scheme :noweb-ref service
+  (service dbus-root-service-type
+    	 (dbus-configuration
+    	  (services (list waydroid))))
+#+end_src
+*** Elogind (%ds)
+
+#+begin_src scheme :noweb-ref service
+  (service elogind-service-type)
+#+end_src
+*** Account Service
+
+#+begin_src scheme :noweb-ref service
+  (service accountsservice-service-type)
+#+end_src
+*** Polkit
+
+#+begin_src scheme :noweb-ref service
+  (service polkit-service-type)
+#+end_src
+*** Upower
+
+#+begin_src scheme :noweb-ref service
+  (service upower-service-type)
+#+end_src
+*** Udisks
+
+#+begin_src scheme :noweb-ref service
+  (service udisks-service-type)
+#+end_src
+
+*** colord
+
+#+begin_src scheme :noweb-ref service
+  (service colord-service-type)
+#+end_src
+
+*** gvfs
+
+#+begin_src scheme :noweb-ref service
+  (service gvfs-service-type)
+#+end_src
+
+
+
+*** Making subvolume
+
+Boot into live iso
+
+#+begin_example
+  btrfs subvolume create /mnt/boot
+  btrfs subvolume create /mnt/home
+  btrfs subvolume create /mnt/gnu
+  btrfs subvolume create /mnt/data
+  btrfs subvolume create /mnt/log
+  btrfs subvolume create /mnt/swap
+#+end_example
+
+*** COMMENT sane
+
+#+begin_src scheme :noweb-ref service
+  (service sane-service-type)
+#+end_src
+
+

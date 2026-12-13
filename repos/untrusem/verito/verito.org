@@ -1,0 +1,1127 @@
+# SPDX-FileCopyrightText: 2025-2026 Untrusem <mysticmoksh@riseup.net>
+#
+# SPDX-License-Identifier: BY-NC-SA4.0
+
+#+TITLE: Verito
+#+PROPERTY: header-args :noweb-prefix no
+
+* System
+
+#+begin_src scheme :tangle ./systems/verito.scm :noweb yes
+  ;; SPDX-FileCopyrightText: 2025 Untrusem <mysticmoksh@riseup.net>
+  ;; SPDX-License-Identifier: GPL-3.0-or-later
+
+  (define-module (systems verito)
+    <<module>>)
+
+  <<inferior>>
+
+  (define %os
+    (operating-system
+     (host-name "verito")
+     (locale "en_US.utf8")
+     (timezone "Asia/Kolkata")
+     (keyboard-layout (keyboard-layout "us"))
+     (bootloader <<bootloader>>)
+     (mapped-devices (list <<mapped-device>>))
+     (file-systems (cons* <<file-systems>>
+  			%base-file-systems))
+     (users (cons* <<user>> %base-user-accounts))
+     (packages (append ;; (list <<system-inferior>>)
+                       (map specification->package+output
+  			  (list <<package>>))
+  		     %base-packages))
+     (services (cons* <<service>>))
+     (name-service-switch %mdns-host-lookup-nss)))
+
+
+  ((compose <<transformation>>)
+   %os)
+
+#+end_src
+
+** Base
+
+#+begin_src scheme :noweb-ref module
+  #:use-module (gnu)
+  #:use-module (guix)
+  #:use-module (guix gexp) ;; guix expressions
+  #:use-module (guix channels)
+  #:use-module (guix utils)
+  #:use-module (guix inferior)
+  #:use-module (gnu home)
+  #:use-module (gnu packages)
+  #:use-module (gnu services)
+  #:use-module (srfi srfi-1)
+  #:use-module (nongnu packages linux)
+  #:use-module (nongnu system linux-initrd)
+  #:use-module (gnu packages linux)
+
+  #:use-module (gnu services ssh) ;; ssh
+  #:use-module (rosenthal) ;; all thing rosenthal
+  #:use-module (gnu system keyboard)
+  #:use-module (gnu bootloader grub)
+  #:use-module (gnu services desktop)
+  #:use-module (gnu services dbus)
+  #:use-module (gnu services linux)
+  #:use-module (gnu bootloader)
+  #:use-module (gnu packages wm)
+  #:use-module (rain-and-roses packages waydroid)
+  #:use-module (gnu system accounts)
+  #:use-module (gnu system uuid)
+  #:use-module (rosenthal utils packages) ;; rosenthal packages
+  #:use-module (nonguix transformations) ;; nonguix
+  ;; #:use-module (common)
+  #:use-module ((systems base substitutes)
+  	      #:prefix keys::)
+
+  ;; ;; radix
+  ;; #:use-module (radix utils)
+  ;; rosenthal
+  #:use-module (rosenthal services base)
+  ;; #:use-module (srfi srfi-1)  ;for 'first'
+#+end_src
+
+** Bootloader
+#+name:bootloader
+#+begin_src scheme :noweb yes
+  (bootloader-configuration
+   (bootloader grub-efi-bootloader)
+   (targets (list "/boot/efi"))
+   (keyboard-layout keyboard-layout))
+#+end_src
+
+** File-system
+
+#+begin_src scheme :noweb-ref mapped-device
+  (mapped-device
+   (source (uuid
+            "b756fd83-780d-4e00-9df5-11ae085c5ab0"))
+   (target "mokshwashere")
+   (type luks-device-mapping))
+#+end_src
+
+#+begin_src scheme :noweb-ref file-systems
+  (file-system
+   (mount-point "/")
+   (device "/dev/mapper/mokshwashere")
+   (type "btrfs")
+   (options "compress=zstd,space_cache=v2")
+   (dependencies mapped-devices))
+
+  (file-system
+   (mount-point "/boot/efi")
+   (device (uuid "E70A-412F"
+                 'fat32))
+   (type "vfat"))
+#+end_src
+
+** Users
+#+begin_src scheme :noweb-ref user
+  (user-account
+   (name "untrusem")
+   (comment "Untrusem")
+   (group "users")
+   (home-directory "/home/untrusem")
+   (supplementary-groups '("wheel" "netdev" "audio" "video" "tor" "input" "cgroup" "kvm" "libvirt" "uinput" "adbusers")))
+#+end_src
+
+** Services
+
+*** Tor
+
+This service enables tor in the system, you have to add your user to ="tor"= group.
+
+#+begin_src scheme :noweb-ref service
+  (service tor-service-type)
+#+end_src
+
+***
+Nix
+#+begin_src scheme :noweb-ref module
+  #:use-module (gnu services nix)
+#+end_src
+
+Ok, just listen to me, I need to use nix because, you have to become your competitor to defeat them
+#+begin_src scheme :noweb-ref service
+  (service nix-service-type
+           (nix-configuration
+            (extra-config
+             '("experimental-features = nix-command flakes\n"
+               ;; "extra-platforms = aarch64-linux i686-linux\n"
+               ;; "keep-outputs = true\n"
+               ;; "keep-derivations = true\n"
+               ))))
+
+  ;; From ruther's config
+  ;; (simple-service 'nix-etc-d etc-profile-d-service-type
+  ;;                 (list
+  ;;                  (file-append nix "/etc/profile.d/nix-daemon.sh")
+  ;;                  (file-append nix "/etc/profile.d/nix.sh")))
+#+end_src
+
+*** Android
+
+#+begin_src scheme :noweb-ref module
+  #:use-module (gnu packages android)
+#+end_src
+
+#+begin_src scheme :noweb-ref service
+  (udev-rules-service 'android android-udev-rules
+                      #:groups '("adbusers"))
+#+end_src
+
+*** Power Management
+
+#+begin_src scheme :noweb-ref module
+  #:use-module (gnu services pm) ;; power managment module
+#+end_src
+
+#+begin_src scheme :noweb-ref service
+  (service tlp-service-type) ;; power management tool
+#+end_src
+
+*** Conncectivity
+
+Ok I need Bluetooth (%ds)
+#+begin_src scheme :noweb-ref service
+  (service bluetooth-service-type)
+#+end_src
+
+*** Networking
+
+#+begin_src scheme :noweb-ref module
+  #:use-module  (gnu services networking)
+  #:use-module  (gnu services ssh)
+  #:use-module  (gnu services opensnitch)
+
+#+end_src
+
+*nftables*, its like a firewall for your system
+#+begin_src scheme :noweb-ref service
+  (service nftables-service-type
+  	 (nftables-configuration
+  	  (ruleset (local-file "../files/untrusem/nftables.conf"))))
+#+end_src
+
+*opensnitch*, its monitors
+#+begin_src scheme :noweb-ref service
+  (service opensnitch-service-type
+  	 (opensnitch-configuration
+  	  (intercept-unknown? #t)))
+#+end_src
+
+*** openssh
+#+begin_src scheme :noweb-ref package
+  "mosh"
+#+end_src
+
+#+begin_src scheme :noweb-ref service
+  (service openssh-service-type)
+#+end_src
+
+*** vpn
+#+begin_src scheme :noweb-ref module
+  #:use-module (small-guix services mullvad)
+#+end_src
+
+#+begin_src scheme :noweb-ref service
+  (service mullvad-daemon-service-type)
+#+end_src
+
+
+*** opendoas
+
+#+begin_src scheme :noweb-ref service
+  (service opendoas-service-type
+           (opendoas-configuration
+  	  (rules (cons (opendoas-permit-rule
+                              (identity ":wheel"))
+                         (map (lambda (cmd)
+                                (opendoas-permit-rule
+                                 (identity ":wheel")
+                                 (nopass? #t)
+                                 (command cmd)
+                                 (args '())))
+                              `("zzz"))))))
+#+end_src
+
+
+*** Containers & Virtualization
+
+#+begin_src scheme :noweb-ref module
+  #:use-module (gnu services containers) ;; for podman
+  #:use-module (gnu services virtualization)
+  #:use-module (gnu services docker)
+
+#+end_src
+
+Podman-Compose
+
+#+begin_src scheme :noweb-ref service
+  (service rootless-podman-service-type
+           (rootless-podman-configuration
+            (subgids
+             (list (subid-range (name "untrusem"))))
+            (subuids
+             (list (subid-range (name "untrusem"))))))
+  (service containerd-service-type)
+  (service docker-service-type)
+  (service iptables-service-type)
+#+end_src
+
+# #+begin_src scheme :noweb-ref service
+#   (service qemu-binfmt-service-type
+#                    (qemu-binfmt-configuration
+#                      (platforms (lookup-qemu-platforms "arm" "aarch64"))))
+# #+end_src
+
+*** Virt
+
+#+begin_src scheme :noweb-ref service
+  (service libvirt-service-type)
+
+  (service virtlog-service-type)
+#+end_src
+
+
+*** Locate
+#+begin_src scheme :noweb-ref module
+  #:use-module (gnu services admin)
+#+end_src
+
+
+#+begin_src scheme :noweb-ref service
+  (service package-database-service-type)
+#+end_src
+
+*** waydroid
+
+#+begin_src scheme :noweb-ref package
+  ;; "waydroid"
+#+end_src
+
+#+begin_src scheme :noweb-ref service
+  (simple-service 'dbus-waydroid dbus-root-service-type
+  		(list waydroid))
+#+end_src
+
+** Graphical Session
+#+begin_src scheme :noweb-ref module
+  #:use-module (gnu services xorg)
+  #:use-module (gnu home services fontutils)
+#+end_src
+
+*** Display Manager
+#+begin_src scheme :noweb-ref service
+  (service greetd-service-type
+           (greetd-configuration
+            (greeter-supplementary-groups '("video" "input"))
+            (terminals
+             (map (lambda (x)
+                    (greetd-terminal-configuration
+                     (terminal-vt (number->string x))
+                     (terminal-switch (eqv? 1 x))
+                     (default-session-command
+                       (cond
+                        ((eqv? 1 x)
+                         (greetd-tuigreet-session))
+                        (else
+                         (greetd-agreety-session
+                          (command
+                           (greetd-user-session
+                            (command #~(getenv "SHELL"))))))))))
+                  (iota 6 1)))))
+#+end_src
+*** Wayland
+**** xfce
+#+begin_src schem :noweb-ref service
+     (service xfce-desktop-service-type)
+#+end_src
+**** system-packages
+
+#+begin_src scheme :noweb-ref system-inferior
+
+#+end_src
+
+#+begin_src scheme :noweb-ref package
+  "nix"
+  "niri"
+  "git"
+  "emacs"
+  "wireplumber"
+  "labwc"
+  "foot"
+  "opendoas"
+#+end_src
+
+**** COMMENT xdg-desktop-portal
+#+begin_src scheme :noweb-ref package
+  "xdg-desktop-portal"
+  "xdg-desktop-portal-gnome"
+  "xdg-desktop-portal-gtk"
+#+end_src
+
+**** keyring (%ds)
+#+begin_src scheme :noweb-ref service
+  (service gnome-keyring-service-type)
+#+end_src
+
+**** kmonad
+
+#+begin_src scheme :noweb-ref module
+ #:use-module (gnu packages haskell-apps)
+#+end_src
+
+#+begin_src scheme :noweb-ref service
+  ;; (udev-rules-service
+  ;;  'kmonad
+  ;;  (file->udev-rule "70-kmonad.rules" (file-append kmonad "/lib/udev/rules.d/70-kmonad.rules")))
+#+end_src
+***** dotool-udev
+#+begin_src scheme :noweb-ref service
+  (udev-rules-service
+   'dotool
+   (udev-rule
+    "80-dotool.rules"
+    (string-append "KERNEL==\"uinput\", MODE=\"0660\", "
+  		 "GROUP=\"uinput\", "
+  		 "OPTIONS+=\"static_node=uinput\""))
+      #:groups '("uinput"))
+#+end_src
+
+#+begin_src scheme :tangle systems/base/kmonad.scm
+  (define-module (systems base kmonad)
+    #:use-module (guix gexp))
+        
+
+  (define-public main-config
+    (mixed-text-file "canary.kbd"
+  		   "\
+  (defcfg
+  	input (device-file \"/dev/input/by-path/platform-i8042-serio-0-event-kbd\")
+  	output (uinput-sink \"Canary\")
+
+  	 allow-cmd true
+  	 fallthrough true
+  )
+
+  (defsrc
+    grv  1    2    3    4    5    6    7    8    9    0    -    =    bspc
+    tab  q    w    e    r    t    y    u    i    o    p    [    ]    \\
+    caps a    s    d    f    g    h    j    k    l    ;    '    ret
+    lsft z    x    c    v    b    n    m    ,    .    /    rsft
+    lctl  lmet lalt           spc            ralt rctl
+  )
+
+  (defalias
+    ;; touchcursor (tap-next-release spc lctl)
+    cesc (tap-next-release esc lctl)
+    shift (layer-toggle shift)
+    symbols (tap-hold-next-release 200 (around-next (layer-toggle symbols)) ralt)
+    ;; homerow mods
+    met_c (tap-hold-next-release 200 c lmet)
+    alt_r (tap-hold-next-release 200 r lalt)
+    ctl_s (tap-hold-next-release 200 s lctl)
+    sft_t (tap-hold-next-release 200 t (layer-toggle shift))
+
+    sft_n (tap-hold-next-release 200 n (layer-toggle shift))
+    ctl_e (tap-hold-next-release 200 e rctl)
+    alt_i (tap-hold-next-release 200 i lalt)
+    met_a (tap-hold-next-release 200 a rmet)
+    touchcursor (tap-next-release spc (layer-toggle touchcursor))
+  	  fwd_w C-right
+  	bck_w C-left
+  	kil_w C-bspc
+  )
+
+  (deflayer mokshary
+    `    1    2    3    4    5    6    7    8    9    0    -    =    bspc
+    tab  w    l    y    p    k    z    x    o    u    ;    [    {    $
+    @cesc @met_c    @alt_r    @ctl_s    @sft_t    b    f    @sft_n    @ctl_e    @alt_i    @met_a    '    ret
+    @shift j    v    d    g    q   m    h    /    ,    .    bspc
+    lctl  lmet @symbols           @touchcursor          @symbols rctrl
+  )
+  												;;ralt rctrl
+  (deflayer shift
+    ~   !    @    #    \\    %    ^    &    *    \\(    \\)     S--    +    bspc
+    S-tab  W    L    Y    P    K    Z    X    O    U    :    ]    }    ?
+    @cesc C    R    S    T    B    F    N    E    I    A    \"    ret
+    lsft  J    V    D    G    Q    M    H    |    <    >    rsft
+    lctl  lmet lalt           @touchcursor            @symbols rctrl
+  )
+
+  (deflayer touchcursor
+    _    _    _  _    _    _    _    _    _    _    _    _    _ @kil_w
+    tab  _    _    _    _    _    _    _    _    _    _    _    _    _
+    @cesc _    _    _    _    _    left    down    up    right    _    _    ret
+    @shift _    _    _    _    _   _   _    _    _    _    @shift
+    lctl  lmet @symbols           @touchcursor          @symbols rctrl
+  )
+
+  (deflayer symbols
+    `    !    @    #    \\    %    ^    &    *    \\(    \\)    -    =    bspc
+    tab  w    l    y    p    k    z    [    ?    @    ;    [    {    $
+    ~ !    @    #    \\    %    ^    &   \\(     *    \\)    '    ret
+    @shift j    v    d    g    q   m    h    /    ,    .    @shift
+    lctl  lmet lalt           @touchcursor          @symbols rctrl
+  )"))
+
+  (define-public external-config
+    (mixed-text-file "canary-external.kbd"
+  		   "\
+  (defcfg
+  	input (device-file \"/dev/input/by-path/pci-0000:00:14.0-usb-0:1:1.0-event-kbd\")
+  	output (uinput-sink \"Canary External\")
+
+  	 allow-cmd true
+  	 fallthrough true
+  )
+
+  (defsrc
+    grv  1    2    3    4    5    6    7    8    9    0    -    =    bspc
+    tab  q    w    e    r    t    y    u    i    o    p    [    ]    \
+    caps a    s    d    f    g    h    j    k    l    ;    '    ret
+    lsft z    x    c    v    b    n    m    ,    .    /    rsft
+    lctl  lmet lalt           spc            ralt rctl
+  )
+
+  (defalias
+    ;; touchcursor (tap-next-release spc lctl)
+    cesc (tap-next-release esc lctl)
+    shift (layer-toggle shift)
+    symbols (tap-hold-next-release 200 (around-next (layer-toggle symbols)) ralt)
+    ;; homerow mods
+    met_c (tap-hold-next-release 200 c lmet)
+    alt_r (tap-hold-next-release 200 r lalt)
+    ctl_s (tap-hold-next-release 200 s lctl)
+    sft_t (tap-hold-next-release 200 t (layer-toggle shift))
+
+    sft_n (tap-hold-next-release 200 n (layer-toggle shift))
+    ctl_e (tap-hold-next-release 200 e rctl)
+    alt_i (tap-hold-next-release 200 i lalt)
+    met_a (tap-hold-next-release 200 a rmet)
+    touchcursor (tap-next-release spc (layer-toggle touchcursor))
+  	  fwd_w C-right
+  	bck_w C-left
+  	kil_w C-bspc
+  )
+
+  (deflayer mokshary
+    `    1    2    3    4    5    6    7    8    9    0    -    =    bspc
+    tab  w    l    y    p    k    z    x    o    u    ;    [    {    $
+    @cesc @met_c    @alt_r    @ctl_s    @sft_t    b    f    @sft_n    @ctl_e    @alt_i    @met_a    '    ret
+    @shift j    v    d    g    q   m    h    /    ,    .    bspc
+    lctl  lmet @symbols           @touchcursor          @symbols rctrl
+  )
+  												;;ralt rctrl
+  (deflayer shift
+    ~   !    @    #    \\    %    ^    &    *    \\(    \\)     S--    +    bspc
+    S-tab  W    L    Y    P    K    Z    X    O    U    :    ]    }    ?
+    @cesc C    R    S    T    B    F    N    E    I    A    \"     ret
+    lsft  J    V    D    G    Q    M    H    |    <    >    rsft
+    lctl  fn lalt           @touchcursor            @symbols rctrl
+  )
+
+  (deflayer touchcursor
+    _    _    _  _    _    _    _    _    _    _    _    _    _ @kil_w
+    tab  _    _    _    _    _    _    _    _    _    _    _    _    _
+    @cesc _    _    _    _    _    left    down    up    right    _    _    ret
+    @shift _    _    _    _    _   _   _    _    _    _    @shift
+    lctl  lmet @symbols           @touchcursor          @symbols rctrl
+  )
+
+  (deflayer symbols
+    `    !    @    #    \\    %    ^    &    *    \\(    \\)    -    =    bspc
+    tab  w    l    y    p    k    z    ?    <    >    ;    [    {    $
+    ~ !    @    #    \\    %    ^    &   \\(     *    \\)    '    ret
+    @shift j    v    d    g    q   m    h    /    ,    .    @shift
+    lctl  lmet lalt           @touchcursor          @symbols rctrl
+  )"))
+#+end_src
+
+#+begin_src scheme :noweb-ref module
+  #:use-module ((systems base kmonad)
+  	      #:prefix kmonad::)
+#+end_src
+
+#+begin_src scheme :noweb-ref service
+  (service kmonad-service-type
+  	 (kmonad-configuration
+  	  (keymaps
+  	   (list
+  	    kmonad::external-config
+  	    kmonad::main-config))))
+#+end_src
+**** COMMENT kanata
+
+Its slop now, so switched back to kmonad
+#+begin_src scheme :noweb-ref module
+  #:use-module (gnu packages rust-apps)
+#+end_src
+
+#+begin_src scheme :noweb-ref service
+  (udev-rules-service
+   'usb-thing
+   (udev-rule
+    "70-kanata.rules"
+    (string-append "KERNEL==\"uinput\", MODE=\"0660\", "
+  		 "GROUP=\"uinput\", "
+  		 "OPTIONS+=\"static_node=uinput\""))
+   #:groups '("uinput"))
+#+end_src
+
+**** COMMENT Zram
+
+
+#+begin_src scheme :noweb-ref service
+  (service zram-device-service-type
+  	 (zram-device-configuration
+  	  (size "16G") ; 16GB zRAM size
+  	  (compression-algorithm 'zstd) ; Use zstd compression
+  	  (priority 100)))
+#+end_src
+
+
+**** service modification
+#+begin_src scheme :noweb-ref service
+  (modify-services %desktop-services
+  		 (delete mingetty-service-type)
+  		 (delete gdm-service-type)
+  		 (delete screen-locker-service-type)
+  		 (delete login-service-type)
+  		 (guix-service-type config => (guix-configuration
+  						(inherit config)
+  						(substitute-urls
+  						 (delete-duplicates
+  						  (append (list
+  							 "https://substitutes.nonguix.org"
+  							 "https://bordeaux-singapore-mirror.cbaines.net")
+  							 %default-substitute-urls)))))
+  		 
+  		 (console-font-service-type
+  		  _ => (map (lambda (num)
+  			      (let* ((path "/share/consolefonts/ter-132n")
+  				     (font (file-append (specification->package "font-terminus") path))
+  				     (tty (string-append "tty" (number->string num))))
+  				(cons tty font)))
+  			    (iota 6 1))))
+#+end_src
+
+** Kernel
+#+begin_src scheme :noweb-ref transformation
+  (nonguix-transformation-linux
+   #:linux linux
+   #:initrd (lambda (file-systems . rest)
+              (apply microcode-initrd file-systems
+                     #:initrd base-initrd
+                     #:microcode-packages (list intel-microcode)
+                     rest))) ;; this adds full linux kernel and nonguix subsitutes
+
+  (nonguix-transformation-guix) ;; this adds signing key to guix-daemon for nonguix
+
+  (lambda (os)
+    (operating-system
+      (inherit os)
+      ;; (kernel linux-debian)
+      ;; (firmware (list linux-firmware))
+      ;; (initrd (lambda (file-systems . rest)
+      ;;       (apply microcode-initrd file-systems
+      ;;              #:initrd base-initrd
+      ;;              #:microcode-packages (list intel-microcode)
+      ;;              rest)))
+      (kernel-arguments
+       (cons* "psi=1"
+  	    ;; ─── Memory Compression ───────────────────────────────────────────
+  	    "zswap.enabled=1"                ; Enable zswap
+  	    "zswap.compressor=zstd"          ; Zstandard compression
+  	    "zswap.max_pool_percent=15"      ; Limit zswap to 15% of RAM
+  	    "zswap.zpool=z3fold"             ; Z3fold allocator
+  	    "zswap.accept_threshold_percent=90" ; Compress at 90% memory usage
+  	    "zswap.same_filled_pages_enabled=1" ; Deduplicate pages
+              (operating-system-user-kernel-arguments os)))))
+#+end_src
+
+
+* Home
+#+begin_src scheme :tangle ./home/untrusem.scm :noweb yes
+  ;; SPDX-FileCopyrightText: 2025 Untrusem <mysticmoksh@riseup.net>
+  ;; SPDX-License-Identifier: GPL-3.0-or-later
+
+  (define-module (home untrusem)
+    <<home-module>>)
+
+  <<inferior>>
+
+  (home-environment
+   (packages (append (list <<home-chosen-package>>)
+                     (map specification->package+output
+                          (list <<home-package>> <<home-emacs-packages>>))))
+   (services (list  <<home-service>>)))
+#+end_src
+
+** Home Modules
+#+begin_src scheme :noweb-ref home-module
+  #:use-module (gnu)
+  #:use-module (guix gexp)
+
+  #:use-module (gnu home)
+  #:use-module (gnu home services)
+  #:use-module (gnu home services ssh)
+  #:use-module (gnu home services shells)
+  #:use-module (gnu home services syncthing)
+  #:use-module (gnu home services sound)
+  #:use-module (gnu home services desktop)
+  #:use-module (gnu home services pm)
+  #:use-module (gnu home services shepherd)
+  #:use-module (gnu home services gnupg)
+
+  #:use-module (gnu packages gnupg)
+  #:use-module (gnu packages sequoia)
+
+  #:use-module (guix channels)
+  #:use-module (guix inferior)
+
+  #:use-module (rain-and-roses packages emacs-xyz)
+  #:use-module (rain-and-roses packages pinentry)
+  ;; #:use-module (rain-and-roses packages waydroid)
+  #:use-module (guix utils)
+  #:use-module (guix profiles)
+#+end_src
+
+** Home Packages
+
+#+begin_src scheme :noweb-ref home-package
+  ;;graphical environment
+
+  "niri" "xwayland-satellite" "wayland-protocols"
+  "rofi" "mako" "light"   "waybar"  "fuzzel"
+  "swaylock-effects" "wireplumber" "labwc" "mesa" "wl-clipboard" "imv"  "xdg-desktop-portal-gtk" "xdg-desktop-portal" "xdg-desktop-portal-gnome" "gsettings-desktop-schemas"
+
+  ;; theme
+  "adw-gtk3-theme" "adwaita-icon-theme" "font-adwaita"
+
+  ;; fcitx
+  "fcitx5" "fcitx5-gtk" "fcitx5-gtk4" "fcitx5-qt" "fcitx5-configtool" "fcitx5-anthy"
+
+  ;; music
+  "mpd" "mpv-mpris" "mpd-mpc" "mpdscribble"
+
+  ;; mesh
+  ;; "nomadnet"
+  ;; "rns"
+
+  ;; Essential tools
+  "zoxide" "fish" "fzf" "jq" "ripgrep" "fd" "btop" "age" "witr" "tree" "kmonad" "libwacom"
+
+  ;; tree-sitter
+  "tree-sitter-php" "tree-sitter-zig" "tree-sitter-java" "tree-sitter-rust" "tree-sitter-python" "tree-sitter-yaml" "tree-sitter-kdl" "tree-sitter-go" "tree-sitter-c" "tree-sitter-typescript" "tree-sitter-kotlin" "tree-sitter-typst"
+
+  ;; tools
+  "zbar" "pinentry" "slurp" "wf-recorder" "wl-mirror" "wl-kbptr" "wbg" "tree" "skim" "direnv" "gammastep" "pavucontrol"
+
+  ;; development tool
+  "make" "adb" "sdl2" "distrobox" "mosh" "uv"
+
+  ;; browsers
+  "librewolf" "dillo" "links" "lynx" "lagrange" "offpunk"
+
+  ;; networking
+  "tor" "torsocks" "openssh" "opensnitch-ui"
+
+  ;; virtualization
+
+  ;; ssh and gpg
+  "lxqt-openssh-askpass"
+
+  ;; multimedia
+  "mpv" "yt-dlp" "nsxiv"
+
+  ;; spelling
+  "enchant" "emacs-typst-ts-mode"
+
+  ;; "transmission"
+  "wget2" "aria2" "mupdf" 
+
+  ;; emulation
+  "wine"
+
+  ;; Pdf
+  "typst"
+
+  ;; fonts
+  "font-aporetic" "font-google-noto-sans-cjk" "font-lohit" "font-google-noto-emoji" "font-google-material-design-icons"
+
+  ;; connectivity
+  "bluez" "blueman" "mosh"
+
+  ;; display
+  "redshift"
+
+  ;; container
+  "podman-compose" "distrobox"
+
+  ;; games
+  "cowsay" "sl" "luanti"
+
+  ;; ricing
+  "wallust" "ufetch"
+
+  ;; image viewers
+  "feh" "nsxiv" "evince"
+
+  ;; Manager
+  "shellcheck"
+
+  ;; Communication
+  "signal-desktop" "msmtp" "isync" "afew" "notmuch" "gajim"
+
+  ;; languages
+  "go" "python" 
+
+  ;; lsp
+  ;; Editing
+  "gimp" "keychain" "enchant"
+
+  ;;gpg
+  "sequoia" "sequoia-chameleon-gnupg"
+
+  "syncthing" "flatpak" "weechat" "imagemagick" "gvfs" "libreoffice" 
+#+end_src
+
+*** home-inferior
+#+begin_src scheme :noweb-ref home-inferior
+
+#+end_src
+
+*** home-emacs-packages
+#+begin_src scheme :noweb-ref home-emacs-packages
+  "emacs-parallel"
+
+  ;; essential
+  "emacs-helpful" "emacs-meow"
+  "emacs-avy" "emacs-org" "emacs-guix" "emacs-vertico"
+  "emacs-consult" "emacs-embark" "emacs-orderless" "emacs-affe" "emacs-corfu" "emacs-cape" "emacs-adaptive-wrap"
+  "emacs-cape" "emacs-exec-path-from-shell" "emacs-dumb-jump" "emacs-mwim" "emacs-spatial-window" "emacs-elpher" "emacs-shell-command+" 
+
+  ;; completion
+  "emacs-org-block-capf" "emacs-try" 
+
+  ;; syntax
+  "emacs-treesit-auto" "emacs-eglot" "emacs-eglot-booster"  "emacs-php-mode" "emacs-nix-mode" "emacs-web-mode" "emacs-zig-mode" "emacs-emmet-mode" "emacs-lsp-booster" "emacs-htmlize"
+
+  ;;  tree
+  "emacs-kdl-mode" "emacs-conflict-buttons"
+
+  ;; system utilities
+  "emacs-bluetooth" "emacs-enwc" "emacs-webpaste" "emacs-trashed"
+
+  ;; transcription
+  "emacs-whisper-el" "whisper-cpp" "emacs-firefox-release-notes"
+
+  ;; transient menus
+  "emacs-disproject" "emacs-hydra" "emacs-git-link"
+
+  ;; version control
+  "emacs-magit" "emacs-transient" "emacs-markdown-mode" "emacs-agitjo" 
+
+  ;; eye-candy
+  "emacs-doric-themes" "emacs-all-the-icons" "emacs-svg-tag-mode"
+
+  ;;reader
+
+  ;; text maninpulation
+  "emacs-substitute"  "emacs-multiple-cursors" "emacs-easy-kill" "emacs-deadgrep" "emacs-jinx"
+
+  ;; docs
+  "emacs-devdocs"
+
+  ;;snippet
+  "emacs-tempel"
+  ;; "emacs-tempel-collection"
+
+  ;; sns
+  "emacs-mastodon" "emacs-org-social" "emacs-lobsters" "emacs-jabber"
+
+  ;; utilities
+  "emacs-qrencode"   "emacs-dwim-shell-command"  "emacs-vundo" "emacs-consult-dir" "emacs-direnv" "emacs-envrc" "emacs-pinentry" "emacs-casual" "emacs-gnus-alias" "emacs-ox-atom" "emacs-consult-shell-command" "emacs-shift-number"
+
+  ;; completions
+  "emacs-hydra"
+
+  ;; terminal
+  "emacs-eat" "emacs-vterm"  "emacs-org-web-tools" "emacs-org-download"
+
+  ;; compilation & gc
+  "emacs-gcmh"  "emacs-compile-angel" "emacs-bug-hunter"
+
+  ;; media
+  ;; "emacs-yeetube"
+  "emacs-emms"
+
+  ;; communication
+  "emacs-notmuch"
+
+  ;; lisp
+  "emacs-rainbow-delimiters" "emacs-ess" "emacs-parinfer-rust-mode" "emacs-geiser-guile"
+#+end_src
+
+*** COMMENT EMACS
+
+So, I have taken a different route for emacs, I am keeping everything in a separate profile as I don't want to reconfigure my home for emacs, Also I want emacs master, but if you want guix to act as a emacs package manager, [[https://codeberg.org/coopi][coopi]] have made [[https://codeberg.org/coopi/emacs-guisel][emacs-guisel]], so go with that if you want to use emacs init file to set things up.
+
+
+#+begin_src scheme :tangle emacs.scm
+  (use-modules (guix profiles)
+               (guix transformations)
+               (rain-and-roses packages emacs-xyz)
+               (gnu packages))
+
+   (define emacs-master
+    (options->transformation
+     '((without-tests . "emacs-pgtk") (with-git-url . "emacs-pgtk=https://git.savannah.gnu.org/cgit/emacs.git"))))
+
+
+  (concatenate-manifests
+   (list
+    (packages->manifest
+     (list (emacs-master (specification->package "emacs-pgtk"))))
+    (specifications->manifest
+     (list
+      "emacs-guix"
+      "emacs-helpful"
+      "emacs-meow"
+      "emacs-avy"
+      "emacs-org"
+      "emacs-vertico"
+      "emacs-consult"
+      "emacs-embark"
+      "emacs-orderless"
+      "emacs-affe"
+      "emacs-corfu"
+      "emacs-cape"
+      "emacs-adaptive-wrap"
+      "emacs-exec-path-from-shell"
+      "emacs-dumb-jump"
+      "emacs-mwim"
+      "emacs-spatial-window"
+      "emacs-elpher"
+      "emacs-shell-command+"
+      "emacs-org-block-capf"
+      "emacs-try"
+      "emacs-treesit-auto"
+      "emacs-eglot"
+      "emacs-eglot-booster"
+      "emacs-php-mode"
+      "emacs-nix-mode"
+      "emacs-web-mode"
+      "emacs-zig-mode"
+      "emacs-emmet-mode"
+      "emacs-lsp-booster"
+      "emacs-htmlize"
+      "emacs-kdl-mode"
+      "emacs-fj"
+      "emacs-conflict-buttons"
+      "emacs-bluetooth"
+      "emacs-enwc"
+      "emacs-webpaste"
+      "emacs-trashed"
+      "emacs-whisper-el"
+      "emacs-firefox-release-notes"
+      "emacs-disproject"
+      "emacs-hydra"
+      "emacs-git-link"
+      "emacs-magit"
+      "emacs-transient"
+      "emacs-markdown-mode"
+      "emacs-agitjo"
+      "emacs-forgejo"
+      "emacs-doric-themes"
+      "emacs-all-the-icons"
+      "emacs-svg-tag-mode"
+      "emacs-reader"
+      "emacs-substitute"
+      "emacs-multiple-cursors"
+      "emacs-easy-kill"
+      "emacs-deadgrep"
+      "emacs-jinx"
+      "emacs-devdocs"
+      "emacs-tempel"
+      "emacs-mastodon"
+      "emacs-org-social"
+      "emacs-lobsters"
+      "emacs-jabber"
+      "emacs-qrencode"
+      "emacs-dwim-shell-command"
+      "emacs-vundo"
+      "emacs-consult-dir"
+      "emacs-direnv"
+      "emacs-envrc"
+      "emacs-pinentry"
+      "emacs-casual"
+      "emacs-gnus-alias"
+      "emacs-ox-atom"
+      "emacs-consult-shell-command"
+      "emacs-shift-number"
+      "emacs-eat"
+      "emacs-vterm"
+      "emacs-org-web-tools"
+      "emacs-org-download"
+      "emacs-gcmh"
+      "emacs-compile-angel"
+      "emacs-bug-hunter"
+      "emacs-emms"
+      "emacs-notmuch"
+      "emacs-rainbow-delimiters"
+      "emacs-ess"
+      "emacs-parinfer-rust-mode"
+      "emacs-geiser-guile"
+      "man-db"
+      "info-reader"))))
+#+end_src
+
+
+*** COMMENT home-chosen-package
+#+begin_src scheme :noweb-ref home-chosen-package
+  emacs-upstream:emacs-next-pgtk
+#+end_src
+
+**** COMMENT Inferiors
+#+begin_src scheme :noweb-ref inferior
+  (define (rust-team-inferior-package name)
+    (car (lookup-inferior-packages
+          (inferior-for-channels
+           (list (channel
+                  (name 'guix)
+                  (url "https://git.guix.gnu.org/guix.git")
+                  (branch "rust-team"))))
+          name)))
+#+end_src
+
+
+** Home Services
+
+#+begin_src scheme :noweb-ref home-service
+    (simple-service 'extend-env-vars-service
+    		home-environment-variables-service-type
+    		`(("VISUAL" . "emacsclient --create-frame")
+    		  ("EDITOR" . "$VISUAL --create-frame --tty")
+    		  ("BROWSER" . "librewolf")
+    		  
+    		  ;; fcitx
+    		  ("QT_IM_MODULE" . "fcitx")
+    		  ("SDL_IM_MODULE" . "fcitx")
+    		  ("INPUT_METHOD" . "fcitx")
+    		  ("XMODIFIERS" . "@im=fcitx")
+
+    		  ;; We are using wayland/niri
+    		  ("DESKTOP_SESSION" . "niri")
+    		  ("XDG_CURRENT_DESKTOP" . "niri")
+    		  ("XDG_SESSION_DESKTOP" . "niri")
+    		  ("XDG_SESSION_TYPE" . "wayland")
+
+    		  ;; pipewire
+    		  ("RTC_USE_PIPEWIRE" . "true")
+
+    		  ;; electron
+    		  ("ELECTRON_OZONE_PLATFORM_HINT" . "auto")
+    		  ("MOZ_ENABLE_WAYLAND" . "1")
+    		  ("NIXOS_OZONE_WL" . "1")
+
+    		  ;; sdl
+    		  ("SDL_VIDEODRIVER" . "wayland,x11")
+    		  
+    		  ("GTK_THEME" . "Adwaita:dark")
+    		  ("_JAVA_AWT_WM_NONREPARENTING" . #t)
+    		  
+    		  ("DISABLE_QT5_COMPAT" . "0")
+    		  ("QT_QPT_PLATFORM" . "wayland")
+    		  ("CLUTTER_BACKEND" . "wayland")
+    		  ("QT_QPA_PLATFORMTHEME_QT6" . "gtk3")
+    		  ("QT_QPA_PLATFORMTHEME" . "gtk3")
+    		  ("QT_AUTO_SCREEN_SCALE_FACTOR" . "1")
+    		  ("QT_WAYLAND_DISABLE_WINDOWDECORATION" . "1")
+    		  ("PATH" . ,(string-append
+    			      "${PATH}:"
+    			      "${HOME}/.local/share/flatpak/exports/bin"))
+    		  ("XDG_DATA_DIRS" . ,(string-append
+    				       "${XDG_DATA_DIRS}:"
+    				       "/var/lib/flatpak/exports/share:"
+    				       "${HOME}/.local/share/flatpak/exports/share"))))
+
+
+    ;; syncthing services
+    (service home-syncthing-service-type)
+
+    ;; batsignal
+    (service home-batsignal-service-type
+    	 (home-batsignal-configuration
+    	  (warning-level 70)
+    	  (warning-message "You may want to plug the cable")
+    	  (critical-level 30)
+    	  (critical-message "Plug the cable!!!")
+    	  (danger-level 20)
+    	  (danger-command "loginctl suspend")
+    	  (full-level 90)
+    	  (full-message "Unplug the cable!!")
+    	  (notifications-expire? #t)
+    	  (notification-command "fyi")))
+
+    ;; mpd
+    (simple-service 'home-mpd-server
+    		home-shepherd-service-type
+    		(list
+    		 (shepherd-service
+    		  (documentation "Start MPD server")
+    		  (provision '(mpd))
+    		  (respawn? #t)
+    		  (auto-start? #t)
+    		  (start
+    		   #~(make-forkexec-constructor
+    		      '(#$(file-append (specification->package "mpd") "/bin/mpd") "--no-daemon")))
+    		  (stop #~(make-kill-destructor)))))
+
+    ;; mako
+    (simple-service 'home-mako-service
+    		home-shepherd-service-type
+    		(list
+    		 (shepherd-service
+    		  (documentation "Start Mako")
+    		  (provision '(mako))
+    		  (respawn? #t)
+    		  (auto-start? #t)
+    		  (start
+    		   #~(make-forkexec-constructor
+    		      '(#$(file-append (specification->package "mako") "/bin/mako"))))
+    		  (stop #~(make-kill-destructor)))))
+
+    ;; Sound Setup
+    (service home-pipewire-service-type)
+
+    (service home-dbus-service-type)
+
+    ;; ssh
+
+    (service home-ssh-agent-service-type
+                  (home-ssh-agent-configuration
+                   (extra-options '("-t" "1h30m"))))
+
+    (service home-gpg-agent-service-type
+    	 (home-gpg-agent-configuration
+    	  (pinentry-program
+    	   (file-append pinentry-gtk2 "/bin/pinentry-gtk-2"))
+  	  (default-cache-ttl 1440)
+    	  (extra-content
+    	   "allow-loopback-pinentry")))
+
+    (service home-xdg-configuration-files-service-type
+                 `(("autostart/gpg-updatestartuptty.desktop"
+                    ,(plain-file "gpg-updatestartuptty.desktop" "
+  [Desktop Entry]
+  Exec=gpg-connect-agent updatestartuptty /bye
+  Name=gpg-updatestartuptty
+  Terminal=True
+  Type=Application
+  "))))
+#+end_src
+

@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2025 Untrusem <mysticmoksh@riseup.net>
+#
+# SPDX-License-Identifier: BY-NC-SA4.0
+
+#+OPTIONS: toc:nil
+
+This is my Verito..
+
+#+CAPTION: Joaquín Sorolla's _Italian girl with flowers_.jpg
+#+NAME: Verito
+[[./verito_preview.png]]
+
+So here reside the source of my systems.
+
+[[https://codeberg.org/untrusem/verito/src/branch/trunk/verito.org][verito.org]] - this is single file where I configure both my system and home environment.
+1
