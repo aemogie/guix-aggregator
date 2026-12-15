@@ -797,7 +797,7 @@ Return an alist with the following keys:
   - `:secondary-ids' - ids of secondary focuses."
   (save-excursion
     (search-backward-regexp (rx bol "** " (group (= 4 digit))
-                                "-W" (group (= 2 digit))))
+                                "-W" (group (** 1 2 digit)) word-end))
     (pcase-let* ((year (string-to-number (match-string 1)))
                  (week (string-to-number (match-string 2)))
                  (`(,week-start . ,week-end) (my/org-focus--week-range year week))
@@ -814,11 +814,11 @@ Return an alist with the following keys:
         (let (primary-ids secondary-ids)
           (when (search-forward heading nil t)
             (save-excursion
-              (when (search-forward "*Primary focuses*:" nil t)
+              (when (search-forward "*Primary focuses*:" (org-entry-end-position) t)
                 (forward-line)
                 (setq primary-ids (my/org-focus--parse-link-list))))
             (save-excursion
-              (when (search-forward "*Secondary focuses*:" nil t)
+              (when (search-forward "*Secondary focuses*:" (org-entry-end-position) t)
                 (forward-line)
                 (setq secondary-ids (my/org-focus--parse-link-list)))))
           (when (or primary-ids secondary-ids)
@@ -839,11 +839,14 @@ YEAR is the year, WEEK is the week number from 1 to 53.
 If the week is found, return the data structure described in
 `my/org-focus--parse-week'.  Otherwise, return nil."
   (with-current-buffer (find-file-noselect my/org-focus-file)
-    (save-excursion
-      (goto-char (point-min))
-      (when (re-search-forward
-             (rx bol "** " (literal (format "%d-W%d" year week))) nil t)
-        (my/org-focus--parse-week)))))
+    (org-with-wide-buffer
+     (goto-char (point-min))
+     (when (re-search-forward
+            (rx bol "** " (literal (format "%d-W" year))
+                (opt "0") (literal (number-to-string week)) word-end) nil t)
+       (org-narrow-to-subtree)
+       (end-of-line)
+       (my/org-focus--parse-week)))))
 
 (defvar-local my/cached-fn-tick nil)
 (defvar-local my/cached-fn-cache nil)
@@ -1176,10 +1179,11 @@ lists of tasks."
                            (and (member todo-keyword my/org-done-statuses) 'org-done)
                            'org-todo))
               "\n")
-      (dolist (task tasks-group)
-        (insert (my/org-focus--render-task
-                 task '(due-string closed-string clock-string priority-string title))
-                "\n"))
+      (let ((display (if (equal todo-keyword "DONE")
+                         '(closed-string clock-string due-string priority-string title)
+                       '(due-string closed-string clock-string priority-string title))))
+        (dolist (task tasks-group)
+          (insert (my/org-focus--render-task task display) "\n")))
       (insert "\n"))))
 
 (defun my/org-focus--render-focus-data (focus-data)
@@ -1395,6 +1399,301 @@ See `org-refile' for ARG."
   (general-define-key
    :keymaps '(org-mode-map)
    "C-c C-w" #'my/org-refile-with-focus))
+
+(defvar-local my/org-focus-agenda-grouped nil
+  "Grouping by block in this agenda buffer.  Redo reinitializes the mode.")
+(put 'my/org-focus-agenda-grouped 'permanent-local t)
+
+(defun my/org-focus-agenda--toggle (block)
+  (setf (alist-get block my/org-focus-agenda-grouped)
+        (not (alist-get block my/org-focus-agenda-grouped)))
+  (org-agenda-redo))
+
+(defun my/org-focus-agenda--planned (day)
+  "Return the planning data for absolute agenda DAY."
+  ;; Week 1 contains January 1.  Absolute days start on a Monday.
+  (pcase-let* ((`(,month ,dom ,year) (calendar-gregorian-from-absolute day))
+               (jan1 (calendar-absolute-from-gregorian (list 1 1 year)))
+               (week (1+ (- (/ (1- day) 7) (/ (1- jan1) 7))))
+               (plan (my/org-focus--find-week year week))
+               (key (time-convert (encode-time 0 0 0 dom month year t) 'integer)))
+    (alist-get key (alist-get :day-data plan))))
+
+(defun my/org-focus-agenda--sum (lines)
+  (apply #'cl-mapcar #'+ '(0 0)
+         (mapcar (lambda (s) (get-text-property 0 'focus-minutes s)) lines)))
+
+(defun my/org-focus-agenda--duration (minutes)
+  (format "%5s/%s"
+          (propertize (org-duration-from-minutes (car minutes) 'h:mm)
+                      'my/org-agenda-clock-face 'warning)
+          (propertize (org-duration-from-minutes (cadr minutes) 'h:mm)
+                      'my/org-agenda-clock-face 'success)))
+
+(defface my/org-focus-agenda-keyword
+  '((t :inherit font-lock-builtin-face :slant normal :underline nil))
+  "Face for the FOCUS and EVENTS headings."
+  :group 'org-agenda)
+
+(defface my/org-focus-agenda-primary
+  '((t :inherit font-lock-keyword-face :slant normal :underline nil))
+  "Face for the [PRIMARY] label in the focus agenda."
+  :group 'org-agenda)
+
+(defface my/org-focus-agenda-secondary
+  '((t :inherit shadow :slant normal :underline nil))
+  "Face for the [SECONDARY] label in the focus agenda."
+  :group 'org-agenda)
+
+(defun my/org-focus-agenda--label (text face)
+  (propertize text 'my/org-agenda-clock-face face))
+
+(defun my/org-focus-agenda--header (keyword minutes)
+  (format " %-11s  %s" (my/org-focus-agenda--duration minutes)
+          (my/org-focus-agenda--label keyword 'my/org-focus-agenda-keyword)))
+
+(defun my/org-focus-agenda--focus (id minutes label)
+  (propertize
+   (buttonize
+    (let* ((focus (and id (my/org-focus--find-by-id id)))
+           (priority (org-element-property :priority focus))
+           (cookie (when priority (format "[#%s]" (org-priority-to-string priority))))
+           (title (or (org-element-property :raw-value focus) id "Unfocused")))
+      (concat (my/org-focus-agenda--header "FOCUS" minutes) " "
+              (string-join (delq nil (list label cookie title)) " ")))
+    (lambda (key)
+      (if (eq key 'unfocused) (my/org-focus-view-tasks-without-focus)
+        (my/org-focus-view (or (my/org-focus--find-by-id key)
+                               (user-error "Unknown focus %s" key)))))
+    (or id 'unfocused))
+   ;; Let priority cookies follow the header's weight and slant.
+   'org-priority-highest 'none 'org-priority-lowest 'none
+   'face 'bold 'font-lock-face nil))
+
+(defun my/org-focus-agenda--kind ()
+  "Keep real occurrences and clock ranges, ignoring agenda reminders."
+  (pcase (org-get-at-bol 'type)
+    ("scheduled" 'scheduled)
+    ("past-scheduled" (and (= (org-get-at-bol 'day) (org-get-at-bol 'ts-date))
+                           'scheduled))
+    ("deadline" 'deadline)
+    ((or "timestamp" "block")
+     (if (string-prefix-p org-agenda-inactive-leader (org-get-at-bol 'extra))
+         (org-with-point-at (org-get-at-bol 'org-marker)
+           (and (org-at-clock-log-p) 'clock))
+       'timestamp))))
+
+(defun my/org-focus-agenda--time (line)
+  (and line (get-text-property 0 'time-of-day line)))
+
+(defun my/org-focus-agenda--item (matches day)
+  "Combine MATCHES at the current heading into one agenda line for DAY."
+  (let* ((heading (org-element-at-point))
+         (scheduled (alist-get 'scheduled matches))
+         (due (alist-get 'deadline matches))
+         (stamp (alist-get 'timestamp matches))
+         (event (member (org-element-property :todo-keyword heading) '("FUTURE" "PASSED")))
+         (line (or (and event (seq-find #'my/org-focus-agenda--time
+                                       (list scheduled stamp due)))
+                   scheduled due stamp))
+         (date (org-time-from-absolute day))
+         (clocked (my/org-agenda-clock--clocked-at-point
+                   (my/utils-ts-to-day-start date) (1+ (my/utils-ts-to-day-end date))))
+         (planned (or (and (or scheduled due)
+                           (my/org-agenda-clock--effort-at-point date heading))
+                      (cdr (seq-find (lambda (row)
+                                       (= day (org-time-string-to-absolute (car row))))
+                                     (my/org-planned-effort-parse)))
+                      (unless (or scheduled due) clocked))))
+    (when (or line clocked)
+      (unless line
+        ;; Jump to the heading so date commands leave the log alone.
+        (setq line (alist-get 'clock matches))
+        (org-add-props line nil 'time-of-day nil 'type "clock"
+          'org-marker (get-text-property 0 'org-hd-marker line)))
+      (let ((props (list 'FOCUS (org-element-property :FOCUS heading)
+                         'focus-minutes (list (or clocked 0) (or planned 0)))))
+        (org-add-props line props
+          'focus-event (cond (event 'event)
+                             ((and scheduled (get-text-property 0 'duration scheduled))
+                              'range)
+                             (scheduled 'scheduled))
+          'focus-due (and scheduled due (not event) (org-add-props due props)))))))
+
+(defun my/org-focus-agenda--rows (day match)
+  "Read Org's sorted agenda lines up to the next date."
+  (let (groups rows)
+    (forward-line)
+    (while (and (not (eobp)) (eq day (org-get-at-bol 'day)))
+      (when-let* ((marker (org-get-at-bol 'org-hd-marker))
+                  (kind (my/org-focus-agenda--kind)))
+        (push (cons kind (buffer-substring (point) (line-end-position)))
+              (alist-get marker groups nil nil #'equal)))
+      (forward-line))
+    (pcase-dolist (`(,marker . ,matches) groups)
+      (org-with-point-at marker
+        ;; Check tags once per heading, after Org has selected the day's clocks.
+        (when-let* (((or (string-empty-p match) (my/org-match-at-point-p match)))
+                    (line (my/org-focus-agenda--item (nreverse matches) day)))
+          (push line rows))))
+    rows))
+
+(defun my/org-focus-agenda--groups (rows grouped)
+  "Keep events separate and place linked tasks under their focus when GROUPED."
+  (let (times groups)
+    (dolist (kind '(event range scheduled nil))
+      (dolist (s rows)
+        (when (eq kind (get-text-property 0 'focus-event s))
+          (let* ((time (my/org-focus-agenda--time s))
+                 (due (get-text-property 0 'focus-due s))
+                 (parent (and (not (eq kind 'event))
+                              (or kind (equal (get-text-property 0 'type s) "deadline"))
+                              (alist-get time times)))
+                 ;; Show the matching date and keep its marker for date commands.
+                 (via-due (and due (not parent) (alist-get (my/org-focus-agenda--time due) times)))
+                 (key (cond ((and kind (not parent) (not via-due)) 'events)
+                            (grouped (get-text-property 0 'FOCUS s))
+                            (t (or parent via-due 'tasks)))))
+            (when (and (eq key 'events) time (not (assq time times)))
+              (push (cons time (get-text-property 0 'org-hd-marker s)) times))
+            (push (if via-due due s) (alist-get key groups nil nil #'equal))))))
+    (dolist (group groups)
+      (setcdr group (sort (nreverse (cdr group))
+                          :key (lambda (s) (or (my/org-focus-agenda--time s) 2400)))))
+    groups))
+
+(defun my/org-focus-agenda--insert (lines &optional indent)
+  "Preserve Org's markers and the prefix used for in-place task edits."
+  (dolist (line lines)
+    (let* ((title (text-property-any 0 (length line) 'org-heading t line))
+           (prefix (concat (if indent "     " " ")
+                           (string-pad (my/org-focus-agenda--duration
+                                        (get-text-property 0 'focus-minutes line)) 11)
+                           (if (equal "clock" (get-text-property 0 'type line))
+                               "  " (substring-no-properties line 0 title))))
+           (props (text-properties-at 0 line))
+           (fmt (list (car (plist-get props 'format)) prefix)))
+      (insert (org-add-props (copy-sequence prefix) props 'format fmt)
+              (substring line title) "\n"))))
+
+(defun my/org-focus-agenda--remaining (tasks)
+  "Format the remaining effort for open TASKS on one day."
+  (org-duration-from-minutes
+   (cl-loop for (marker . minutes) in tasks
+            when (org-with-point-at marker
+                   (member (org-get-todo-state) org-not-done-keywords))
+            sum minutes)
+   'h:mm))
+
+(defun my/org-focus-agenda--refresh-remaining ()
+  "Refresh the day header when Org finalizes a single edited task."
+  (when-let* (((buffer-narrowed-p))
+              ((org-get-at-bol 'focus-minutes))
+              (day (org-get-at-bol 'day)))
+    (save-excursion
+      (save-restriction
+        (widen)
+        (when-let* ((field (text-property-search-backward 'focus-remaining-day day t))
+                    (effort (get-text-property (point) 'focus-effort))
+                    (props (text-properties-at (point))))
+          (delete-region (point) (prop-match-end field))
+          (insert (org-add-props (my/org-focus-agenda--remaining effort) props)))))))
+
+(defun my/org-focus-agenda--day (match grouped toggle)
+  "Replace one day's rows, leaving point at the next date."
+  (let* ((beg (point))
+         (end (line-end-position))
+         (props (text-properties-at beg))
+         (day (org-get-at-bol 'day))
+         (rows (my/org-focus-agenda--rows day match))
+         (groups (my/org-focus-agenda--groups rows grouped))
+         (events (alist-get 'events groups))
+         ;; Linked tasks keep their own focus, even when they are scheduled.
+         (tasks (seq-difference rows events #'eq))
+         (focuses (seq-group-by (lambda (s) (get-text-property 0 'FOCUS s)) tasks))
+         (effort (cl-loop for task in tasks
+                          for (clocked planned) = (get-text-property 0 'focus-minutes task)
+                          when (> planned clocked)
+                          collect (cons (get-text-property 0 'org-hd-marker task)
+                                        (- planned clocked))))
+         (plan (my/org-focus-agenda--planned day))
+         (primary (alist-get :primary-ids plan))
+         (secondary (alist-get :secondary-ids plan))
+         (ids (append primary secondary (mapcar #'car focuses)))
+         (totals (cl-loop for id in (delete-dups ids)
+                          collect (cons id (my/org-focus-agenda--sum
+                                            (assoc-default id focuses))))))
+    (delete-region end (point))
+    (insert "  " (my/org-focus-agenda--duration (my/org-focus-agenda--sum rows))
+            " (" (propertize (my/org-focus-agenda--remaining effort)
+                             'focus-remaining-day day 'focus-effort effort)
+            ")" (or toggle ""))
+    (add-text-properties beg (point) props)
+    (insert "\n")
+    (let ((from (point)))
+      (pcase-dolist (`(,id . ,minutes) (sort totals :key #'cdr :reverse t))
+        (let ((label (cond ((member id primary)
+                            (my/org-focus-agenda--label "[PRIMARY]"
+                                                        'my/org-focus-agenda-primary))
+                           ((member id secondary)
+                            (my/org-focus-agenda--label "[SECONDARY]"
+                                                        'my/org-focus-agenda-secondary)))))
+          (insert (my/org-focus-agenda--focus id minutes label) "\n"))
+        (my/org-focus-agenda--insert (assoc-default id groups) t))
+      (when events
+        (insert (my/org-focus-agenda--header "EVENTS" (my/org-focus-agenda--sum events)) "\n"))
+      (dolist (event events)
+        (let ((marker (get-text-property 0 'org-hd-marker event)))
+          (org-add-props event nil 'focus-event-row t)
+          (my/org-focus-agenda--insert (list event))
+          (my/org-focus-agenda--insert (alist-get marker groups) t)))
+      (my/org-focus-agenda--insert (alist-get 'tasks groups))
+      (dolist (prop '(day org-day-cnt org-agenda-type org-last-args org-redo-cmd org-series-cmd))
+        (put-text-property from (point) prop (plist-get props prop))))))
+
+(defun my/org-focus-agenda--color-done ()
+  "Keep completed events green and tasks yellow, including after TODO edits."
+  (save-excursion
+    (goto-char (point-min))
+    ;; Emacs matches weight before slant.  The upright JetBrainsMono here is Medium.
+    (let ((weight (face-attribute 'default :weight)))
+      (while (not (eobp))
+        (when-let* (((org-get-at-bol 'focus-minutes))
+                    (state (org-with-point-at (org-get-at-bol 'org-hd-marker)
+                             (let ((todo (org-get-todo-state)))
+                               (and (member todo org-done-keywords) todo)))))
+          (add-face-text-property
+           (point) (line-end-position)
+           `(:inherit ,(if (or (org-get-at-bol 'focus-event-row) (equal state "PASSED"))
+                           'org-agenda-done 'warning)
+             :weight ,weight :slant normal)))
+        (forward-line)))))
+
+(defun my/org-focus-agenda (match)
+  "Build a Focus Pocus block in a composite agenda, filtering by tag MATCH."
+  (require 'org-clock-agg)
+  (let ((org-agenda-overriding-header "")
+        (org-agenda-prefix-format " %i %?-12t% s")
+        (org-agenda-use-time-grid nil)
+        (org-agenda-show-all-dates t)
+        ;; Inactive ranges include clocks even on days after they started.
+        (org-agenda-include-inactive-timestamps t)
+        (org-agenda-search-headline-for-time nil)
+        ;; Keep deadlines on their dates without carrying them forward to today.
+        (org-deadline-past-days 0)
+        (inhibit-read-only t))
+    (call-interactively #'org-agenda-list)
+    (add-hook 'org-agenda-finalize-hook #'my/org-focus-agenda--refresh-remaining nil t)
+    ;; Apply the two duration colors after the row color.
+    (add-hook 'org-agenda-finalize-hook #'my/org-focus-agenda--color-done -10 t)
+    (goto-char (point-min))
+    (let* ((block (org-get-at-bol 'org-series-cmd))
+           (grouped (alist-get block my/org-focus-agenda-grouped))
+           (toggle (buttonize (if grouped " [Ungroup]" " [Group by focus]")
+                              #'my/org-focus-agenda--toggle block)))
+      (while (org-get-at-bol 'org-agenda-date-header)
+        (my/org-focus-agenda--day match grouped toggle)
+        (setq toggle nil)))))
 
 (defun my/org-match-at-point-p (match)
   "Return non-nil if headline at point matches MATCH.
@@ -1693,18 +1992,15 @@ DATE is a calendar-style date list, as passed by
 
 (setq org-agenda-custom-commands
       `(("p" "My outline"
-         ((agenda ""
-                  ((org-agenda-skip-function '(my/org-agenda-skip-without-match "-habit"))
-                   (org-agenda-format-date 'my/org-agenda-clock-format-date)
-                   (org-agenda-prefix-format " %i %(my/org-agenda-clock-prefix-placeholder)%?-12t% s")))
+         ((my/org-focus-agenda "-habit")
+          (org-ql-block
+           (plist-get (cdr (assoc "Review: Missed deadlines" org-ql-views))
+                      :query)
+           ((org-ql-block-header "Missed deadlines")))
           (tags-todo "inbox"
                      ((org-agenda-overriding-header "Inbox")
                       (org-agenda-prefix-format " %i %-12:c")
                       (org-agenda-hide-tags-regexp ".")))
-          (tags-todo "+waitlist+SCHEDULED<=\"<+14d>\""
-                     ((org-agenda-overriding-header "Waitlist")
-                      (org-agenda-hide-tags-regexp "waitlist")
-                      (org-agenda-prefix-format " %i %-12:c %-12(my/org-scheduled-get-time)")))
           (tags-todo "habit+SCHEDULED<=\"<+0d>\""
                      ((org-agenda-overriding-header "Habits")
                       (org-agenda-prefix-format " %i %-12:c")
@@ -1980,29 +2276,63 @@ KEYS is a list of cons cells like (<label> . <time>)."
     (org-insert-heading '(4))
     (insert (format "FUTURE %s %s" heading last-number))))
 
-(defun my/org-insert-heading-link (&optional arg)
-  "Insert a link to an Org heading.
+(defvar my/org-task-link--picking nil)
+(defvar my/org-task-link--result nil)
 
-With prefix ARG, choose a file from `org-agenda-files'."
-  (interactive "P")
-  (let* ((file (if arg
-                   (completing-read "File: " (org-agenda-files) nil t)
-                 (buffer-file-name)))
-         (headings (with-current-buffer (find-file-noselect file)
-                     (org-map-entries
-                      (lambda ()
-                        (cons (string-join
-                               (append (org-get-outline-path)
-                                       (list (org-get-heading t nil t t)))
-                               " / ")
-                              (org-get-heading t t t t)))
-                      nil 'file)))
-         (heading (cdr (assoc (completing-read "Heading: " headings nil t)
-                              headings))))
-    (org-insert-link
-     nil
-     (format "file:%s::*%s" (file-relative-name file) heading)
-     heading)))
+(defun my/org-task-link--confirm ()
+  "Select the Org entry at point and finish picking a link."
+  (interactive)
+  (let ((target
+         (cond
+          ((derived-mode-p 'org-mode) (point))
+          ((derived-mode-p 'org-agenda-mode)
+           (or (org-get-at-bol 'org-hd-marker)
+               (org-get-at-bol 'org-marker))))))
+    (unless (or (integerp target)
+                (and (markerp target) (marker-buffer target)))
+      (user-error "Point is not on an Org entry"))
+
+    (setq my/org-task-link--result
+          (org-with-point-at target
+            (org-back-to-heading t)
+            (let* ((file (buffer-file-name (buffer-base-buffer)))
+                   (title (org-get-heading t t t t))
+                   (id (progn
+                         (unless file
+                           (user-error "Target must be in an Org file"))
+                         (org-id-get-create))))
+              (org-id-add-location id file)
+              (org-link-make-string (concat "id:" id) title))))
+    (exit-recursive-edit)))
+
+(defun my/org-insert-task-link ()
+  "Navigate to an Org task, then insert an ID link at the original point.
+Confirm with C-c C-c, or cancel with C-c C-k."
+  (interactive)
+  (when my/org-task-link--picking
+    (user-error "Already selecting a task"))
+  (barf-if-buffer-read-only)
+  (let ((origin (point-marker))
+        (my/org-task-link--picking t)
+        (my/org-task-link--result nil)
+        (map (make-sparse-keymap)))
+    (define-key map (kbd "C-c C-c") #'my/org-task-link--confirm)
+    (define-key map (kbd "C-c C-k") #'abort-recursive-edit)
+    (unwind-protect
+        (progn
+          (save-window-excursion
+            (let ((emulation-mode-map-alists
+                   (cons (list (cons 'my/org-task-link--picking map))
+                         emulation-mode-map-alists)))
+              (message "Select a task: C-c C-c confirm, C-c C-k cancel")
+              (recursive-edit)))
+          (when my/org-task-link--result
+            (unless (marker-buffer origin)
+              (user-error "Original buffer was killed"))
+            (with-current-buffer (marker-buffer origin)
+              (goto-char origin)
+              (insert my/org-task-link--result))))
+      (set-marker origin nil))))
 
 (defun my/org-archive--get-file ()
   "Get an archive version of the file."
@@ -2113,7 +2443,13 @@ With prefix ARG, choose a file from `org-agenda-files'."
     :keymaps '(org-agenda-mode-map)
     "" nil
     ;; Focus
-    "SPC f" #'my/org-focus-task-dwim))
+    "SPC f" #'my/org-focus-task-dwim)
+
+  (general-define-key
+   :states '(insert)
+   :keymaps '(org-mode-map)
+   "C-c o" #'my/org-focus-insert-link
+   "C-c t" #'my/org-insert-task-link))
 
 (use-package org-journal
   :straight t
@@ -2760,7 +3096,8 @@ TODO Write something, maybe? "))))
 - [ ] [[file:../planning/focus-pocus.org::*Focuses][Focus]] check:
   - Review currently active focuses
 - [ ] Agenda check:
-  - Check [[file:/home/planning/focus-pocus.org::*Planning][Focused planning]] with agenda (-1 / +2 weeks)
+  - Define [[elisp:(org-capture nil \"w\")][focuses for the week]]
+  - [[elisp:(org-agenda nil \"p\")][Check agenda]] (-1w / +2w)
 - [ ] Final check
   - [[elisp:(org-ql-view \"Fix: Missing timestamps\")][org-ql: Fix missing timestamps]]
   - [[elisp:(org-ql-view \"Fix: Missing effort\")][org-ql: Fix missing effort]]
@@ -2770,7 +3107,9 @@ TODO Write something, maybe? "))))
 (defvar my/org-agenda-review--checklist nil)
 (setq my/org-agenda-review--checklist checklist)
 
-(defun my/org-agenda-review--checklist ()
+(defun my/org-agenda-review-checklist ()
+  "Show Agenda review checklist."
+  (interactive)
   (let ((buffer (get-buffer-create "*Agenda Review*")))
     (with-current-buffer buffer
       (when (zerop (buffer-size))
@@ -2798,7 +3137,7 @@ TODO Write something, maybe? "))))
 (defun my/org-review-agenda ()
   (interactive)
   (org-capture nil "r")
-  (my/org-agenda-review--checklist))
+  (my/org-agenda-review-checklist))
 
 (with-eval-after-load 'org-journal
   (my-leader-def "oja" #'my/org-review-agenda))
