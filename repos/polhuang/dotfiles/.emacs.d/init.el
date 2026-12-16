@@ -409,7 +409,10 @@ Each element is a cons cell (FONT-NAME . HEIGHT).")
 ;;;;;;;;;;;;;;;;;;;;;;;;;
 
 ;; scrolling
-(setq scroll-conservatively 101)
+;; (setq scroll-conservatively 101)
+(setq scroll-step 1)
+(setq scroll-conservatively 10000)
+
 (setq scroll-margin 8)
 (setq scroll-preserve-screen-position t)
 
@@ -792,19 +795,27 @@ Each element is a cons cell (FONT-NAME . HEIGHT).")
       (my/alarm "long"))
 
     (org-notify-add 'default
-                    '(:time "0s" :duration 300
-                            :actions (-notify)))
-    (org-notify-add 'event
-                    '(:time "5s" :duration 50 :urgency critical
+                    '(:time "1m" :duration 55 :urgency critical
                             :actions (my/alarm-long -notify))
-                    '(:time "1m" :duration 55
-                            :actions (my/alarm -notify))
                     '(:time "5m" :duration 60
-                            :actions (-notify))
-                    '(:time "15m" :duration 60
-                            :actions -notify)
-                    '(:time "30m" :duration 1200 :actions -notify))
-    (org-notify-start))
+                            :actions (my/alarm -notify))
+                    '(:time "10m" :duration 60
+                            :actions (my/alarm -notify))
+                    '(:time "30m" :duration 300
+                            :actions (my/alarm -notify)))
+    (org-notify-start)
+
+    ;; skip notifications for overdue tasks
+    (defun my/org-notify-skip-overdue (orig-fn)
+      "Only process future tasks."
+      (cl-letf* ((orig-make-todo (symbol-function 'org-notify-make-todo))
+                 ((symbol-function 'org-notify-make-todo)
+                  (lambda (type elt &rest args)
+                    (let ((result (apply orig-make-todo type elt args)))
+                      (when (and result (>= (plist-get result :deadline) 0))
+                        result)))))
+        (funcall orig-fn)))
+    (advice-add 'org-notify-process :around #'my/org-notify-skip-overdue))
 
 ;; add snooze functionality to org-notify
 (use-package org-notify-snooze
@@ -2125,6 +2136,14 @@ Otherwise, call eat."
         (append '(("\\.pdf\\'" . pdf-view-mode))
                 auto-mode-alist)))
 
+(use-package nov
+  :ensure t
+  :config
+  (add-to-list 'auto-mode-alist '("\\.epub\\'" . nov-mode)))
+
+(use-package org-noter
+  :ensure t)
+
 ;; perspective (commented out as it breaks erc)
 ;; (use-package persp-mode
 ;;   :ensure t
@@ -2233,7 +2252,7 @@ Otherwise, call eat."
   :vc (:url "https://github.com/dp12/parrot.git"
        :rev "1.1.1")
   :custom
-  (parrot-animation-frame-interval 0.04)
+  ;; (parrot-animation-frame-interval 0.04)
   (parrot-num-rotations nil)
   :config
   (parrot-mode))
@@ -2267,7 +2286,7 @@ Otherwise, call eat."
   :after org
   :functions (org-entry-get org-entry-put org-todo org-sort-entries org-gcal-sync org-back-to-heading org-end-of-)
   :custom
-  (org-gcal-up-days 0)
+  (org-gcal-up-days 3)
   (org-gcal-down-days 30)
   ;; prevent org-id from scanning archive files (org-gcal uses org-id to find entries)
   (org-id-extra-files 'org-agenda-files)
@@ -2291,7 +2310,15 @@ This clears timestamps org-gcal puts into the org-gcal drawer after sync."
     (let ((unwanted-titles '("Body Doubling: Working Session"
                             "▵ Global Startups Sales All Hands ▵"
                             "▲ Team Meditation with Jeremy"
+                            "▲ Team Meditation with Jeremy (AM Session)"
                             "Demo Doys"
+                            "[Quick and Zoom] Demo Days"
+                            "[Zoom] CEO Fireside Chat"
+                            "Enablement Office Hours [bi-weekly]"
+                            "Submit Your Forecast in Athena"
+                            "FY27 VCPQ quoting - Office hours"
+                            "▵ Startup Dig Deep + KYC ▵"
+                            "❇️ Body Doubling: Working Session"
                             "Crossbeam Office Hours [Sales Team]: Accelerate Partner Pipeline & Deals"
                             "DD: Weekly Office Hours (Optional)"))
           (schedule-file (expand-file-name "~/org/agenda/schedule.org")))

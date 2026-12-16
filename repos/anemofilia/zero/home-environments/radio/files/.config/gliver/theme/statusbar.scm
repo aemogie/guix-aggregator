@@ -53,8 +53,8 @@
    `(,(make-module-workspaces
         #:status->colors status->colors
         #:custom-labels
-        '(("1" . "α") ("2" . "β") ("3" . "γ")
-          ("4" . "δ") ("5" . "ε") ("6" . "ζ") ("7" . "η"))
+        '(("1" . "α") ("2" . "β") ("3" . "γ") ("4" . "δ")
+          ("5" . "ε") ("6" . "ζ") ("7" . "η") ("8" . "•"))
         #:padding-x 3
         #:padding-y 0))
    #:modules-center '()

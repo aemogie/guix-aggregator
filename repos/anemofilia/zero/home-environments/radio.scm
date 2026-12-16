@@ -166,9 +166,9 @@
                        ("projects/code/scm/guix"
                         ,(codeberg-url "guix"))
                        ("projects/code/scm/radix"
-                        ,(codeberg-url "anemofilia" "radix"))
+                        ,(codeberg-url "anemofilia" "radix" #:ssh? #t))
                        ("projects/code/scm/zero"
-                        ,(codeberg-url "anemofilia" "zero"))
+                        ,(codeberg-url "anemofilia" "zero" #:ssh? #t))
                        ("projects/code/scm/misako"
                         ,(codeberg-url "look" "misako"))
                        ("projects/code/scm/saayix"

@@ -33,6 +33,7 @@
  (packages (list
             bat
             ;; ddcci-driver-linux ;; only if =ddcutil detect= reports no displays found
+            emacs-markdown-mode
             emacs-next-pgtk
             emacs-guix
             eza

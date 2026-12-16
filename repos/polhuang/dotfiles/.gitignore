@@ -35,3 +35,4 @@
 /.emacs.d/.org-id-locations
 
 /polternix/flake.lock
+/.stfolder/

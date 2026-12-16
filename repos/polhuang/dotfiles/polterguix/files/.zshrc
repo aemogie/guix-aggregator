@@ -1,6 +1,7 @@
 # on guix systems, go to ~/.config/zsh/ and delete the cache to reconfigure if using a package manager.
 
 # load private key into keychain
+export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/ssh-agent.socket"
 eval "$(keychain --eval --quiet id_ed25519)"
 
 # history
@@ -44,6 +45,8 @@ alias dl="cd ~/Downloads/"
 alias docs="cd ~/Documents/"
 alias vim="nvim"
 
+alias snapshot='GSK_RENDERER=gl snapshot'
+
 # zoxide
 eval "$(zoxide init zsh)"
 
@@ -62,7 +65,6 @@ export BUN_INSTALL="$HOME/.bun"
 export PATH="$BUN_INSTALL/bin:$PATH" 
 
 # ghostty
-
 if [[ -n "$GHOSTTY_RESOURCES_DIR" ]]; then
     source "$GHOSTTY_RESOURCES_DIR/shell-integration/zsh/ghostty-integration"
 fi

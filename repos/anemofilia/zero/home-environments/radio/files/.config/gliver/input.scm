@@ -8,5 +8,5 @@
 
 (set! *keyboard-options*
       '("grp:menu_switch"
-        "parens:swap_brackets"
+        ; "parens:swap_brackets"
         "caps:swapescape"))

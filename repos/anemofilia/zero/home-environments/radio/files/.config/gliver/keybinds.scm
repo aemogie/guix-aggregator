@@ -42,13 +42,22 @@
   "s-C-l"     'workspace-focus-right
 
   ;; move to workspace
-  "s-1"       '(workspace-focus-by-name "1")
-  "s-2"       '(workspace-focus-by-name "2")
-  "s-3"       '(workspace-focus-by-name "3")
-  "s-4"       '(workspace-focus-by-name "4")
-  "s-5"       '(workspace-focus-by-name "5")
-  "s-6"       '(workspace-focus-by-name "6")
-  "s-7"       '(workspace-focus-by-name "7")
+  "s-1"       'workspace-focus-1
+  "s-2"       'workspace-focus-2
+  "s-3"       'workspace-focus-3
+  "s-4"       'workspace-focus-4
+  "s-5"       'workspace-focus-5
+  "s-6"       'workspace-focus-6
+  "s-7"       'workspace-focus-7
+
+  ;; move to workspace
+  "s-S-1"     'window-workspace-move-1
+  "s-S-2"     'window-workspace-move-2
+  "s-S-3"     'window-workspace-move-3
+  "s-S-4"     'window-workspace-move-4
+  "s-S-5"     'window-workspace-move-5
+  "s-S-6"     'window-workspace-move-6
+  "s-S-7"     'window-workspace-move-7
 
   ;; split containers (only for manual layouts)
   "s-s"         'container-split-horizontal
