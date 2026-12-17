@@ -3,7 +3,7 @@
 #+TITLE: dorphine
 #+PROPERTY: header-args :mkdirp yes :noweb-prefix no
 
-#+html: <img src="https://s3.boiledscript.com/misskey/4796f68a-6181-43eb-bbef-7a0fde496d99.png">
+#+html: <img src="https://s3.boiledscript.com/misskey/ae051ad1-8c5c-4f49-b995-88f6a93085d5.png">
 
 ** Guix System
 #+begin_src scheme :tangle ../tangled/dorphine/dorphine.scm :noweb yes
@@ -719,197 +719,407 @@ Generate passwordless ECC key:
   (service ros:home-niri-service-type
     (ros:home-niri-configuration
       (config
-       (ros:kdlv1-file "niri.kdl"
-         #~'((prefer-no-csd)
-             (spawn-sh-at-startup
-              #$(format #f "herd set-environment graphical-session~{ ~a=$~:*~a~}"
-                        '("XDG_CURRENT_DESKTOP"
-                          "XDG_SESSION_TYPE"
-                          "NIRI_SOCKET")))
-             (xwayland-satellite
-              (path #$(file-append xwayland-satellite "/bin/xwayland-satellite")))
-             (hotkey-overlay
-              (skip-at-startup))
+       (let* ((light              (file-append light "/bin/light"))
+              (niri               (file-append niri "/bin/niri"))
+              (playerctl          (file-append playerctl "/bin/playerctl"))
+              (rofi               (file-append rofi "/bin/rofi"))
+              (swayidle           (file-append swayidle "/bin/swayidle"))
+              (swaylock           (file-append swaylock "/bin/swaylock"))
+              (swaylock+args      (file-append swaylock " --daemonize --ignore-empty-password"))
+              (wlogout            (file-append wlogout "/bin/wlogout"))
+              (wpctl              (file-append wireplumber "/bin/wpctl"))
+              (xwayland-satellite (file-append xwayland-satellite "/bin/xwayland-satellite")))
+         (ros:kdlv1-file "niri.kdl"
+           #~'((prefer-no-csd)
+               (screenshot-path "~/Documents/Syncthing/dorphine/Screenshots/%Y%m%d-%H%M%S.png")
+               (xwayland-satellite
+                (path #$xwayland-satellite))
 
-             ;; Noctalia: https://docs.noctalia.dev/noctalia/compositor-settings/niri/
-             (window-rule
-              (match (@ (app-id "dev.noctalia.Noctalia")))
-              (open-floating true)
-              (default-column-width (fixed 1080))
-              (default-window-height (fixed 920)))
-             (debug
-              (honor-xdg-activation-with-invalid-serial))
-             ;; Stationary Wallpaper.
-             (overview
-              (workspace-shadow
-               (off)))
-             (layer-rule
-              (match (@ (namespace "^noctalia-wallpaper")))
-              (place-within-backdrop #t))
+               (debug
+                (honor-xdg-activation-with-invalid-serial))
+               (hotkey-overlay
+                (skip-at-startup))
+               (overview
+                (workspace-shadow
+                 (off)))
 
-             (window-rule
-              (match (@ (app-id "Firefox")
-                        (title "^Picture-in-Picture$")))
-              (open-floating #t))
-             (window-rule
-              (match (@ (app-id "showmethekey")))
-              (open-floating #t)
-              (geometry-corner-radius 0))
-             (window-rule
-              (match (@ (app-id "steam")
-                        (title "^notificationtoasts_[0-9]+_desktop$")))
-              (default-floating-position
-                (@ (x 10)
-                   (y 10)
-                   (relative-to "bottom-right")))
-              (open-focused #f))
-             (window-rule
-              (match (@ (app-id "thunar")
-                        (title "^File Operation Progress$")))
-              (open-floating #t))
-             (window-rule
-              (match (@ (app-id "thunar")
-                        (title "^Rename \".*\"$")))
-              (open-floating #t))
+               (layout
+                (background-color "transparent")
+                (always-center-single-column)
+                (focus-ring (off))
+                (border (off)))
 
-             (layout
-              (background-color "transparent")
-              (always-center-single-column)
-              (focus-ring (off))
-              (border (off)))
+               (input
+                (keyboard
+                 (repeat-delay 300)
+                 (repeat-rate 30)
+                 (xkb
+                  (layout  #$(or (keyboard-layout-name    keyboard-layout) ""))
+                  (variant #$(or (keyboard-layout-variant keyboard-layout) ""))
+                  (options #$(string-join (keyboard-layout-options keyboard-layout)))))
+                (touchpad
+                 (tap)
+                 (natural-scroll))
+                (warp-mouse-to-focus))
 
-             (input
-              (keyboard
-               (repeat-delay 300)
-               (repeat-rate 30)
-               (xkb
-                (layout  #$(or (keyboard-layout-name    keyboard-layout) ""))
-                (variant #$(or (keyboard-layout-variant keyboard-layout) ""))
-                (options #$(string-join (keyboard-layout-options keyboard-layout)))))
-              (touchpad
-               (tap)
-               (natural-scroll))
-              (warp-mouse-to-focus))
+               (spawn-sh-at-startup
+                #$(format #f "herd set-environment graphical-session~{ ~a=$~:*~a~}"
+                          '("XDG_CURRENT_DESKTOP"
+                            "XDG_SESSION_TYPE"
+                            "NIRI_SOCKET")))
+               (spawn-at-startup
+                #$swayidle "-w"
+                "timeout" "1800" #$swaylock+args
+                "timeout" "1860" #$(file-append niri " msg action power-off-monitors")
+                "before-sleep" #$swaylock+args)
 
-             (binds
-              #$@(append-map
-                  (match-lambda
-                    ((key . cmds)
-                     `((,key
-                        (@ (allow-when-locked #t))
-                        (spawn "noctalia" "msg" ,@cmds)))))
-                  '((XF86AudioRaiseVolume  "volume-up")
-                    (XF86AudioLowerVolume  "volume-down")
-                    (XF86AudioMute         "volume-mute")
-                    (XF86AudioMicMute      "mic-mute")
-                    (XF86AudioPlay         "media" "toggle")
-                    (XF86AudioStop         "media" "stop")
-                    (XF86AudioPrev         "media" "previous")
-                    (XF86AudioNext         "media" "next")
-                    (XF86MonBrightnessUp   "brightness-up")
-                    (XF86MonBrightnessDown "brightness-down")))
-              (Mod+Return
-               (spawn "emacsclient" "--create-frame" "--no-wait"))
-              (Mod+A
-               (spawn "noctalia" "msg" "panel-toggle" "control-center"))
-              (Mod+D
-               (spawn "noctalia" "msg" "panel-toggle" "launcher"))
-              (Mod+S
-               (spawn "noctalia" "msg" "settings-toggle"))
-              (Mod+L
-               (spawn "noctalia" "msg" "session" "lock"))
-              (Mod+Shift+E
-               (spawn "noctalia" "msg" "panel-toggle" "session"))
-              (Ctrl+Alt+Delete
-               (spawn "noctalia" "msg" "panel-toggle" "session"))
-              (Alt+Tab
-               (spawn "noctalia" "msg" "window-switcher"))
-              (Print
-               (spawn "noctalia" "msg" "screenshot-region"))
-              (Ctrl+Print
-               (spawn "noctalia" "msg" "screenshot-fullscreen"))
-              (Alt+Print
-               (spawn "noctalia" "msg" "screenshot-fullscreen" "all"))
+               ;; Layer rules.
+               (layer-rule
+                (match (@ (namespace "^wallpaper$")))
+                (place-within-backdrop #t))
 
-              (Mod+Left
-               (focus-column-left))
-              (Mod+Down
-               (focus-window-down))
-              (Mod+Up
-               (focus-window-up))
-              (Mod+Right
-               (focus-column-right))
+               ;; Window rules.
+               (window-rule
+                (match (@ (app-id "Firefox")
+                          (title "^Picture-in-Picture$")))
+                (open-floating #t))
 
-              (Mod+Shift+Left
-               (move-column-left))
-              (Mod+Shift+Down
-               (move-window-down))
-              (Mod+Shift+Up
-               (move-window-up))
-              (Mod+Shift+Right
-               (move-column-right))
+               (window-rule
+                (match (@ (app-id "steam")
+                          (title "^notificationtoasts_[0-9]+_desktop$")))
+                (default-floating-position
+                  (@ (x 10)
+                     (y 10)
+                     (relative-to "bottom-right")))
+                (open-focused #f))
 
-              (Mod+WheelScrollDown
-               (focus-column-right))
-              (Mod+WheelScrollUp
-               (focus-column-left))
+               (window-rule
+                (match (@ (app-id "thunar")
+                          (title "^File Operation Progress$")))
+                (open-floating #t))
 
-              (Mod+Shift+WheelScrollDown
-               (move-column-right))
-              (Mod+Shift+WheelScrollUp
-               (move-column-left))
+               (window-rule
+                (match (@ (app-id "thunar")
+                          (title "^Rename \".*\"$")))
+                (open-floating #t))
 
-              (Mod+Ctrl+Left
-               (focus-monitor-left))
-              (Mod+Ctrl+Right
-               (focus-monitor-right))
+               ;; Keybindings.
+               (binds
+                (Mod+Return
+                 (spawn "emacsclient" "--create-frame" "--no-wait"))
+                (Mod+D
+                 (spawn #$rofi "-show" "combi"))
+                (Mod+L
+                 (spawn #$swaylock "--daemonize" "--ignore-empty-password"))
+                (Mod+Shift+E
+                 (spawn #$wlogout))
+                (Ctrl+Alt+Delete
+                 (spawn #$wlogout))
 
-              (Mod+Ctrl+Shift+Left
-               (move-column-to-monitor-left))
-              (Mod+Ctrl+Shift+Right
-               (move-column-to-monitor-right))
+                (XF86AudioRaiseVolume
+                 (@ (allow-when-locked #t))
+                 (spawn #$wpctl "set-volume" "@DEFAULT_AUDIO_SINK@" "5%+" "--limit" "1.0"))
+                (XF86AudioLowerVolume
+                 (@ (allow-when-locked #t))
+                 (spawn #$wpctl "set-volume" "@DEFAULT_AUDIO_SINK@" "5%-"))
+                (XF86AudioMute
+                 (@ (allow-when-locked #t))
+                 (spawn #$wpctl "set-mute" "@DEFAULT_AUDIO_SINK@" "toggle"))
+                (XF86AudioMicMute
+                 (@ (allow-when-locked #t))
+                 (spawn #$wpctl "set-mute" "@DEFAULT_AUDIO_SOURCE@" "toggle"))
+                (XF86AudioPlay
+                 (@ (allow-when-locked #t))
+                 (spawn #$playerctl "play-pause"))
+                (XF86AudioStop
+                 (@ (allow-when-locked #t))
+                 (spawn #$playerctl "stop"))
+                (XF86AudioPrev
+                 (@ (allow-when-locked #t))
+                 (spawn #$playerctl "previous"))
+                (XF86AudioNext
+                 (@ (allow-when-locked #t))
+                 (spawn #$playerctl "next"))
+                (XF86MonBrightnessUp
+                 (@ (allow-when-locked #t))
+                 (spawn #$light "-A" "5"))
+                (XF86MonBrightnessDown
+                 (@ (allow-when-locked #t))
+                 (spawn #$light "-U" "5"))
 
-              (Mod+Ctrl+WheelScrollDown
-               (focus-monitor-right))
-              (Mod+Ctrl+WheelScrollUp
-               (focus-monitor-left))
+                (Print
+                 (screenshot))
+                (Ctrl+Print
+                 (screenshot-window))
+                (Alt+Print
+                 (screenshot-screen))
 
-              (Mod+Ctrl+Shift+WheelScrollDown
-               (move-column-to-monitor-right))
-              (Mod+Ctrl+Shift+WheelScrollUp
-               (move-column-to-monitor-left))
+                (Mod+Left
+                 (focus-column-left))
+                (Mod+Down
+                 (focus-window-down))
+                (Mod+Up
+                 (focus-window-up))
+                (Mod+Right
+                 (focus-column-right))
 
-              (Mod+Comma
-               (consume-or-expel-window-left))
-              (Mod+Period
-               (consume-or-expel-window-right))
-              (Mod+F
-               (maximize-column))
-              (Mod+Shift+F
-               (fullscreen-window))
-              (Mod+C
-               (center-column))
-              (Mod+V
-               (toggle-window-floating))
-              (Mod+Shift+V
-               (switch-focus-between-floating-and-tiling))
+                (Mod+Shift+Left
+                 (move-column-left))
+                (Mod+Shift+Down
+                 (move-window-down))
+                (Mod+Shift+Up
+                 (move-window-up))
+                (Mod+Shift+Right
+                 (move-column-right))
 
-              (Mod+Shift+Q
-               (close-window))
+                (Mod+WheelScrollDown
+                 (focus-column-right))
+                (Mod+WheelScrollUp
+                 (focus-column-left))
 
-              (Mod+Tab
-               (@ (repeat #f))
-               (toggle-overview))))))))
+                (Mod+Shift+WheelScrollDown
+                 (move-column-right))
+                (Mod+Shift+WheelScrollUp
+                 (move-column-left))
+
+                (Mod+Ctrl+Left
+                 (focus-monitor-left))
+                (Mod+Ctrl+Right
+                 (focus-monitor-right))
+
+                (Mod+Ctrl+Shift+Left
+                 (move-column-to-monitor-left))
+                (Mod+Ctrl+Shift+Right
+                 (move-column-to-monitor-right))
+
+                (Mod+Ctrl+WheelScrollDown
+                 (focus-monitor-right))
+                (Mod+Ctrl+WheelScrollUp
+                 (focus-monitor-left))
+
+                (Mod+Ctrl+Shift+WheelScrollDown
+                 (move-column-to-monitor-right))
+                (Mod+Ctrl+Shift+WheelScrollUp
+                 (move-column-to-monitor-left))
+
+                (Mod+Comma
+                 (consume-or-expel-window-left))
+                (Mod+Period
+                 (consume-or-expel-window-right))
+                (Mod+F
+                 (maximize-column))
+                (Mod+Shift+F
+                 (fullscreen-window))
+                (Mod+C
+                 (center-column))
+                (Mod+V
+                 (toggle-window-floating))
+                (Mod+Shift+V
+                 (switch-focus-between-floating-and-tiling))
+
+                (Mod+Shift+Q
+                 (close-window))
+
+                (Mod+Tab
+                 (@ (repeat #f))
+                 (toggle-overview)))))))))
 #+end_src
 
-*** noctalia
+*** waybar
 #+begin_src scheme :noweb-ref home-service
-  (service ros:home-noctalia-service-type)
+  (service ros:home-waybar-service-type
+    (ros:home-waybar-configuration
+     (config
+      (let ((helvum  (file-append helvum "/bin/helvum"))
+            (light   (file-append light "/bin/light"))
+            (wlogout (file-append wlogout "/bin/wlogout"))
+            (wpctl   (file-append wireplumber "/bin/wpctl")))
+        (ros:json-file "waybar.json"
+          #~'(("layer" . "top")
+              ("spacing" . 5)
+
+              ("modules-left"
+               . #("clock"
+                   "temperature"
+                   "cpu"
+                   "memory"))
+              ("clock"
+               . (("format" . "{:%R %a, %b %d}")
+                  ("tooltip-format" . "<tt><small>{calendar}</small></tt>")
+                  ("actions"
+                   . (("on-click-right" . "mode")
+                      ("on-scroll-up" . "shift_up")
+                      ("on-scroll-down" . "shift_down")))))
+              ("temperature"
+               . (("critical-threshold" . 80)))
+              ("cpu"
+               . (("format" . "CPU {usage}%")
+                  ("states"
+                   . (("full" . 90)))))
+              ("memory"
+               . (("format" . "MEM {used:0.1f}G/{total:0.1f}G")
+                  ("states"
+                   . (("full" . 90)))))
+
+              ("modules-center"
+               . #("privacy"))
+              ("privacy"
+               ("icon-size" . 0))
+
+              ("modules-right"
+               . #("tray"
+                   "wireplumber"
+                   "backlight"
+                   "battery"
+                   "power-profiles-daemon"))
+              ("tray"
+               . (("spacing" . 5)))
+              ("wireplumber"
+               . (("scroll-step" . 5)
+                  ("format" . "VOL {volume}%")
+                  ("format-muted" . "MUTED {volume}%")
+                  ("on-click" . #$(file-append wpctl " set-mute @DEFAULT_AUDIO_SINK@ toggle"))
+                  ("on-click-right" . #$helvum)))
+              ("backlight"
+               . (("format" . "BRT {percent}%")
+                  ("on-scroll-up" . #$(file-append light " -A 5"))
+                  ("on-scroll-down" . #$(file-append light " -U 5"))))
+              ("battery"
+               . (("format" . "BAT {capacity}%")
+                  ("states"
+                   . (("warning" . 30)))))
+              ("power-profiles-daemon"
+               . (("format" . "PWR: {icon}")
+                  ("format-icons"
+                   . (("performance" . "PER")
+                      ("balanced" . "BAL")
+                      ("power-saver" . "SAV")))
+                  ("on-click-right" . #$wlogout)))))))))
+#+end_src
+
+
+#+begin_src css :tangle ../tangled/dorphine/dotfiles/.config/waybar/style.css
+  /* https://github.com/rose-pine/waybar/blob/main/rose-pine-dawn.css */
+  @define-color base            #faf4ed;
+  @define-color surface         #fffaf3;
+  @define-color overlay         #f2e9e1;
+
+  @define-color muted           #9893a5;
+  @define-color subtle          #797593;
+  @define-color text            #575279;
+
+  @define-color love            #b4637a;
+  @define-color gold            #ea9d34;
+  @define-color rose            #d7827e;
+  @define-color pine            #286983;
+  @define-color foam            #56949f;
+  @define-color iris            #907aa9;
+
+  @define-color highlightLow    #f4ede8;
+  @define-color highlightMed    #dfdad9;
+  @define-color highlightHigh   #cecacd;
+
+  ,* {
+      font-size: 1.2rem;
+      border-radius: 5px;
+      background-color: transparent;
+  }
+
+  .modules-right {
+      margin: 10px 10px 0 0;
+  }
+  .modules-center {
+      margin: 10px 0 0 0;
+  }
+  .modules-left {
+      margin: 10px 0 0 10px;
+  }
+
+  window {
+      color: @text;
+  }
+
+  tooltip {
+      background-color: @overlay;
+      border: 1px solid @overlay;
+  }
+  tooltip label {
+      color: @text;
+      text-shadow: none;
+  }
+
+  #clock, #temperature, #cpu, #memory, #privacy, #tray, #wireplumber, #backlight, #battery, #power-profiles-daemon {
+      padding: 3px 10px;
+      background-color: @overlay;
+      opacity: 0.95;
+  }
+
+  #temperature.critical, #cpu.full, #memory.full, #privacy, #wireplumber.muted, #battery.warning {
+      color: @love;
+  }
+
+  #tray {
+      background-color: @subtle;
+  }
+  #tray menu {
+      background-color: @overlay;
+  }
+  #tray menu menuitem:hover {
+      color: @text;
+      background-color: @highlightHigh;
+  }
+  #tray > .passive {
+      -gtk-icon-effect: dim;
+  }
+  #tray > .needs-attention {
+      -gtk-icon-effect: highlight;
+  }
+#+end_src
+
+*** other desktop components
+#+begin_src scheme :noweb-ref service
+  (service screen-locker-service-type
+    (screen-locker-configuration
+      (name "swaylock")
+      (program (plain-file "empty" "")) ;won't be used
+      (using-pam? #t)
+      (using-setuid? #f)))
+
+  (simple-service 'backlight-control-udev-rules udev-service-type
+    (list light))
+#+end_src
+
+#+begin_src scheme :noweb-ref home-service
+  (service ros:home-mako-service-type)
+  (service ros:home-polkit-gnome-service-type)
+
+  (service ros:home-swaybg-service-type
+    (ros:home-swaybg-configuration
+      (background (local-file "/home/hako/Pictures/Pixez/101361103_p0.jpg"))))
+
+  (simple-service 'home-wlsunset home-shepherd-service-type
+    (list (shepherd-service
+           (provision '(wlsunset))
+           (requirement '(graphical-session))
+           (start
+            #~(lambda args
+                ((make-forkexec-constructor
+                  (list #$(file-append wlsunset "/bin/wlsunset")
+                        "-S" "19:30"
+                        "-s" "07:30")
+                  ;; Inherit graphical session environment.
+                  #:environment-variables (environ))
+                 args)))
+           (stop #~(make-kill-destructor)))))
+
+  (service ros:home-blueman-applet-service-type)
+  (service ros:home-network-manager-applet-service-type)
 #+end_src
 
 *** pipewire
 #+begin_src scheme :noweb-ref package-spec
   "helvum"
+  "pavucontrol"
 #+end_src
 
 #+begin_src scheme :noweb-ref home-service
@@ -1773,15 +1983,17 @@ Guix packages
   (gnu packages libcanberra)
   (gnu packages linux)
   (gnu packages mail)
+  (gnu packages music)
   (gnu packages password-utils)
+  (gnu packages rust-apps)
   (gnu packages security-token)
   (gnu packages shells)
   (gnu packages ssh)
   (gnu packages video)
   (gnu packages window-management)
+  (gnu packages xdisorg)
   (gnu packages xorg)
   ((nongnu packages linux) #:prefix non:)
   ((nongnu packages nvidia) #:prefix non:)
-  ((rosenthal packages file-systems) #:prefix ros:)
   ((rosenthal packages linux) #:prefix ros:)
 #+end_src

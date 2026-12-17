@@ -1237,10 +1237,10 @@ Interface for [[https://notmuchmail.org/][Notmuch]].
   (use-package org
     :custom
     (org-babel-load-languages
-     '((scheme . t)
-       (python . t)
+     '((python . t)
        (scheme . t)
        (shell . t)))
+    (org-hide-emphasis-markers t)
     (org-id-track-globally t)
     (org-insert-heading-respect-content t)
     (org-link-file-path-type 'relative)
@@ -1249,6 +1249,17 @@ Interface for [[https://notmuchmail.org/][Notmuch]].
     (org-special-ctrl-k t)
     (org-startup-folded 'content)
     (org-todo-keywords '((sequence "TODO(t!)" "DOING(g!)" "|" "DONE(d!)"))))
+#+end_src
+
+Zero width space can be used as the [[https://orgmode.org/manual/Escape-Character.html][escape character]], removing it when
+exporting to other formats.
+
+#+begin_src elisp :noweb-ref emacs-init
+  (use-package ox
+    :config
+    (defun hako/filter-remove-zwsp (text backend info)
+      (replace-regexp-in-string "\x200B" "" text))
+    (add-to-list 'org-export-filter-plain-text-functions #'hako/filter-remove-zwsp))
 #+end_src
 
 *** [[https://ox-hugo.scripter.co/][ox-hugo]]
