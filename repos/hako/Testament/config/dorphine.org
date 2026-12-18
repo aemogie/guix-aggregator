@@ -1076,6 +1076,25 @@ Generate passwordless ECC key:
   }
 #+end_src
 
+*** mako
+#+begin_src scheme :noweb-ref home-service
+  (service ros:home-mako-service-type)
+#+end_src
+
+#+begin_src conf :tangle ../tangled/dorphine/dotfiles/.config/mako/config
+  font=Sans
+  border-radius=5
+
+  # https://github.com/rose-pine/mako/blob/main/theme/rose-pine-dawn.theme
+  background-color=#f2e9e1e6
+  text-color=#575279
+  border-color=#cecacd
+  progress-color=over #286983
+
+  [urgency=high]
+  border-color=#b4637a
+#+end_src
+
 *** other desktop components
 #+begin_src scheme :noweb-ref service
   (service screen-locker-service-type
@@ -1090,7 +1109,6 @@ Generate passwordless ECC key:
 #+end_src
 
 #+begin_src scheme :noweb-ref home-service
-  (service ros:home-mako-service-type)
   (service ros:home-polkit-gnome-service-type)
 
   (service ros:home-swaybg-service-type
