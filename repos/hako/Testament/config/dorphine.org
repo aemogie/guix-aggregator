@@ -1074,6 +1074,16 @@ Generate passwordless ECC key:
   #tray > .needs-attention {
       -gtk-icon-effect: highlight;
   }
+
+  #power-profiles-daemon.performance {
+      color: @rose;
+  }
+  #power-profiles-daemon.balanced {
+      color: @pine;
+  }
+  #power-profiles-daemon.power-saver {
+      color: @foam;
+  }
 #+end_src
 
 *** mako
@@ -1123,8 +1133,8 @@ Generate passwordless ECC key:
             #~(lambda args
                 ((make-forkexec-constructor
                   (list #$(file-append wlsunset "/bin/wlsunset")
-                        "-S" "19:30"
-                        "-s" "07:30")
+                        "-S" "07:30"     ;sunrise
+                        "-s" "19:30")    ;sunset
                   ;; Inherit graphical session environment.
                   #:environment-variables (environ))
                  args)))
