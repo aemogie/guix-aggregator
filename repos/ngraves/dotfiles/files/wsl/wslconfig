@@ -1,0 +1,8 @@
+# Copy to %USERPROFILE%\.wslconfig on Windows, then run: wsl --shutdown
+
+[wsl2]
+# The default NAT mode cannot reach hosts behind the VPN.
+networkingMode=mirrored
+dnsTunneling=true
+# Our own proxy follows the VPN: do not let WSL set http_proxy as well.
+autoProxy=false

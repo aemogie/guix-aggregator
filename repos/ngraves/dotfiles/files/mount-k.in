@@ -14,10 +14,10 @@ if mountpoint -q "$MNT" 2>/dev/null; then
   echo "~~/K is already mounted."; exit 0
 fi
 if ! ip route get "$SERVER_IP" 2>/dev/null | grep -q 'dev wlp0s20f3'; then
-  echo "Not on the Windows hotspot: no route to the file server. Connect to 'NUM017627 2621' first."; exit 1
+  echo "Not on the Windows hotspot: no route to the file server. Connect to ministry-hotspot-wifi first."; exit 1
 fi
 if ! getent ahostsv4 "$SERVER" >/dev/null 2>&1; then
-  echo "Cannot resolve $SERVER: is the hotspot DNS fix applied (ipv4.dns-priority -10)?"; exit 1
+  echo "Cannot resolve $SERVER: are the routing domains of ministry-hotspot-wifi in place?"; exit 1
 fi
 mkdir -p "$MNT"
 

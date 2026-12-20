@@ -1,0 +1,144 @@
+#!~a
+# network-profile-adopt: move a profile made by hand (nmcli, nm-applet) or an
+# iwd profile into passage, under network/, from where network-profiles-sync
+# installs it at every login, on every machine.
+# Template for format: ~~a slots are the shell, PATH, the passage directory,
+# the age recipients file and network-profiles-sync.
+set -eu
+export PATH=~a
+store=~a
+recipients=~a
+sync=~a
+sudo=/run/privileged/bin/sudo
+
+usage() {
+  cat >&2 <<'EOF'
+Usage: network-profile-adopt CONNECTION-ID NEW-NAME
+       network-profile-adopt --iwd FILE
+
+The first form moves the NetworkManager profile CONNECTION-ID to passage as
+network/nm/NEW-NAME.nmconnection, renamed NEW-NAME (lowercase letters, digits,
+dots and dashes, e.g. home-wifi) and keeping its UUID, then deletes the
+original so that the managed copy replaces it.  Certificates referenced by
+path are embedded, and a Wi-Fi profile loses its interface name.
+
+The second form copies /var/lib/iwd/FILE (e.g. eduroam.8021x) to passage as
+network/iwd/FILE; the file keeps its name, since iwd matches it on the SSID.
+
+Edit an adopted profile with: passage edit network/nm/NEW-NAME.nmconnection
+EOF
+  exit 2
+}
+
+encrypt() { # FILE ENTRY
+  entry=$store/network/$2.age
+  if test -e "$entry"; then
+    echo "$entry already exists" >&2
+    exit 1
+  fi
+  mkdir -p "$(dirname "$entry")"
+  age --encrypt --recipients-file "$recipients" --output "$entry" "$1"
+  if git -C "$store" rev-parse --git-dir >/dev/null 2>&1; then
+    git -C "$store" add -- "$entry"
+    if ! git -C "$store" commit -q -m "Add network profile $2." -- "$entry"; then
+      # Leave nothing behind, so that the command can be run again.
+      git -C "$store" rm -q --cached -- "$entry"
+      rm -- "$entry"
+      echo "cannot commit $entry, nothing changed" >&2
+      exit 1
+    fi
+  fi
+  echo "Added $entry"
+}
+
+portable() { # FILE
+  # Embed the certificates and keys referenced by path, which may not exist on
+  # another machine, and drop the interface name of a Wi-Fi profile.
+  if grep -Eqx 'type=(wifi|802-11-wireless)' "$1"; then wifi=yes; else wifi=no; fi
+  while IFS= read -r line; do
+    case "$line" in
+      ca-cert=*|client-cert=*|private-key=*|phase2-ca-cert=*|phase2-client-cert=*|phase2-private-key=*)
+        key=${line%%=*}
+        path=${line#*=}
+        path=${path#file://}
+        case "$path" in
+          /*)
+            if test -r "$path"; then
+              printf '%s=data:;base64,%s\n' "$key" "$(base64 -w0 "$path")"
+              continue
+            fi
+            echo "warning: cannot read $path, left as a path" >&2
+            ;;
+        esac
+        ;;
+      interface-name=*)
+        test "$wifi" = no || continue
+        ;;
+    esac
+    printf '%s\n' "$line"
+  done < "$1"
+}
+
+umask 077
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+
+case "${1:-}" in
+  --iwd)
+    test $# -eq 2 || usage
+    file=$2
+    case "$file" in
+      */*|.*|'') usage ;;
+    esac
+    $sudo cat -- "/var/lib/iwd/$file" > "$tmp/profile"
+    encrypt "$tmp/profile" "iwd/$file"
+    ;;
+  -*|'')
+    usage
+    ;;
+  *)
+    test $# -eq 2 || usage
+    id=$1
+    name=$2
+    printf '%s\n' "$name" | grep -Eqx '[a-z0-9][a-z0-9.-]*' || usage
+    uuid=$(nmcli -g connection.uuid connection show id "$id")
+    case "$uuid" in
+      *[!0-9a-f-]*|'')
+        echo "$id must name exactly one profile (UUIDs: $uuid)" >&2
+        exit 1
+        ;;
+    esac
+    file=$(nmcli -g UUID,FILENAME connection show |
+             sed -n "s|^$uuid:||p" | sed 's/\\:/:/g')
+    case "$file" in
+      /etc/NetworkManager/system-connections/managed-*)
+        echo "$id is already managed ($file)" >&2
+        exit 1
+        ;;
+      /etc/NetworkManager/system-connections/*) ;;
+      *)
+        echo "$id is not stored in /etc/NetworkManager/system-connections ($file)" >&2
+        exit 1
+        ;;
+    esac
+    # Rename, and drop what NetworkManager records about its own use.
+    $sudo cat -- "$file" | awk -v id="$name" '
+      /^\[/ { section = $0 }
+      section == "[connection]" && /^id=/ { print "id=" id; next }
+      section == "[connection]" && /^timestamp=/ { next }
+      /^seen-bssids=/ { next }
+      { print }' > "$tmp/raw"
+    portable "$tmp/raw" > "$tmp/profile"
+    if grep -Eq '^(interface-name|mac-address)=' "$tmp/profile"; then
+      echo "warning: this profile is bound to this machine's hardware:" >&2
+      grep -E '^(interface-name|mac-address)=' "$tmp/profile" >&2
+      echo "consider replacing that by a [match] driver= in passage" >&2
+    fi
+    encrypt "$tmp/profile" "nm/$name.nmconnection"
+    # Removed before the sync, which reloads NetworkManager: it then sees the
+    # same UUID in the managed file, and an active connection stays up.
+    $sudo rm -- "$file"
+    ;;
+esac
+
+"$sync"

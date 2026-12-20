@@ -1,0 +1,571 @@
+#!/usr/bin/env python3
+"""Add the shop expenses of a bank CSV export to a Spliit group.
+
+Dry run by default: no expense is created without --push.  By default the rows
+of the newest CSV in --dir whose text matches --match are compared with the
+expenses of the group.
+
+A row is left out when
+  - it was already imported (its identifier is derived from its contents);
+  - an expense of the same amount, not matched to another row, is at most
+    four days away (typically entered by hand);
+  - another row of the same file has the same day and amount.
+--include-similar lifts the last two rules.
+
+The group, the paying participant and the minimum amount are asked on the first
+run and saved in ~/.config/spliit-import.json (under $XDG_CONFIG_HOME if set);
+--setup asks again.  Options take precedence over $SPLIIT_GROUP,
+$SPLIIT_PAID_BY and $SPLIIT_MATCH, which take precedence over the saved
+answers.
+"""
+
+import argparse
+import base64
+import csv
+import datetime as dt
+import hashlib
+import io
+import json
+import os
+import re
+import sys
+import unicodedata
+import urllib.error
+import urllib.parse
+import urllib.request
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from typing import NamedTuple
+
+DEFAULT_MATCH = r"biocoop|intermarche|\binter ?marche|scop (la )?republiq"
+DATE_FORMATS = ("%d/%m/%Y", "%Y-%m-%d", "%d-%m-%Y", "%d/%m/%y", "%d.%m.%Y")
+SIMILAR_DAYS = 4
+CATEGORY = "Groceries"
+
+
+class Row(NamedTuple):
+    day: dt.date
+    title: str
+    cents: int  # positive for spending
+
+
+class Columns(NamedTuple):
+    date: int
+    label: int
+    amount: int
+    signed: bool  # one signed amount column, rather than a debit column
+
+
+class SpliitError(Exception):
+    pass
+
+
+# Reading the CSV
+
+def fold(text):
+    """Lowercase and strip accents."""
+    return "".join(c for c in unicodedata.normalize("NFKD", text.lower())
+                   if not unicodedata.combining(c))
+
+
+def latest_csv(folder):
+    if not folder.is_dir():
+        sys.exit(f"No such directory: {folder}")
+    files = [p for p in folder.iterdir()
+             if p.is_file() and p.suffix.lower() == ".csv"]
+    if not files:
+        sys.exit(f"No CSV file in {folder}")
+    return max(files, key=lambda p: p.stat().st_mtime)
+
+
+def parse_amount(text):
+    """Return the amount in cents, or None if it cannot be read."""
+    text = re.sub(r"[^\d,.+-]", "", (text or "").replace("\N{MINUS SIGN}", "-"))
+    if "," in text and "." in text:  # the last separator is the decimal one
+        thousands = "." if text.rfind(",") > text.rfind(".") else ","
+        text = text.replace(thousands, "")
+    try:
+        return int((Decimal(text.replace(",", ".")) * 100).to_integral_value())
+    except InvalidOperation:
+        return None
+
+
+def parse_date(text):
+    for date_format in DATE_FORMATS:
+        try:
+            return dt.datetime.strptime(text.strip()[:10], date_format).date()
+        except ValueError:
+            pass
+    return None
+
+
+def find_columns(head, args):
+    """Locate the date, label and amount columns in a header, or return None."""
+    def find(wanted, *guesses):
+        if wanted:
+            return head.index(fold(wanted)) if fold(wanted) in head else None
+        # "date de debit" is not an amount: only date guesses may hit a date.
+        return next((i for guess in guesses for i, name in enumerate(head)
+                     if guess in name
+                     and (guess.startswith("date") or "date" not in name)), None)
+
+    date = find(args.date_col, "date operation", "date de l'operation", "date")
+    label = find(args.label_col,
+                 "libelle", "label", "description", "intitule", "title")
+    amount = find(args.amount_col, "debit")
+    signed = amount is None
+    if signed:
+        amount = find(args.amount_col, "montant", "amount")
+    if None in (date, label, amount):
+        return None
+    return Columns(date, label, amount, signed)
+
+
+def read_table(path, args):
+    """Return (header line number, delimiter, header, columns, records)."""
+    try:
+        raw = path.read_bytes()
+    except OSError as error:
+        sys.exit(f"Cannot read {path}: {error.strerror}")
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1252", errors="replace")
+    lines = text.splitlines()
+    # Banks often put account details above the real header line.
+    for start, line in enumerate(lines):
+        delimiter = max(";,\t", key=line.count)
+        head = [fold(name).strip()
+                for name in next(csv.reader([line], delimiter=delimiter), [])]
+        columns = find_columns(head, args)
+        if columns:
+            body = io.StringIO("\n".join(lines[start + 1:]))
+            records = list(csv.reader(body, delimiter=delimiter))
+            return start + 1, delimiter, head, columns, records
+    sys.exit("Header not recognised: use --date-col, --label-col and --amount-col.")
+
+
+def diagnose(path, args, pattern):
+    """Describe how the file is read, without showing any row."""
+    line, delimiter, head, columns, records = read_table(path, args)
+    width = max(columns.date, columns.label, columns.amount) + 1
+    full = [r for r in records if len(r) >= width]
+    print(f"Delimiter: {delimiter!r}. Header on line {line}: {head}")
+    print(f"Used columns: date={head[columns.date]!r}, "
+          f"label={head[columns.label]!r}, amount={head[columns.amount]!r} "
+          f"(signed: {columns.signed})")
+    print(f"Rows: {len(records)}, long enough: {len(full)}, "
+          f"readable date: {sum(bool(parse_date(r[columns.date])) for r in full)}, "
+          "non-zero amount: "
+          f"{sum(bool(parse_amount(r[columns.amount])) for r in full)}")
+    for i, name in enumerate(head):
+        count = sum(len(r) > i and bool(pattern.search(fold(r[i]))) for r in records)
+        if count:
+            print(f"Rows matching in column {name!r}: {count}")
+    print("Rows matching anywhere: "
+          f"{sum(bool(pattern.search(fold(' '.join(r)))) for r in records)}")
+
+
+def matching_rows(path, args, pattern):
+    """Return the rows matching the pattern in any column."""
+    *_, columns, records = read_table(path, args)
+    rows, unreadable = [], 0
+    for record in records:
+        if not pattern.search(fold(" ".join(record))):
+            continue
+        try:
+            day = parse_date(record[columns.date])
+            cents = parse_amount(record[columns.amount])
+            title = " ".join(record[columns.label].split())
+        except IndexError:
+            day = cents = None
+        if day is None or cents is None:
+            unreadable += 1
+            continue
+        # In a signed column spending is negative; a debit column is all spending.
+        if not columns.signed:
+            cents = abs(cents)
+        elif not args.positive_is_spending:
+            cents = -cents
+        rows.append(Row(day, title, cents))
+    if unreadable:
+        print(f"Warning: {unreadable} matching row(s) without a readable date "
+              "or amount.", file=sys.stderr)
+    return rows
+
+
+def select(rows, args):
+    """Apply --since and --min, drop credits, and sort."""
+    if args.since:
+        rows = [r for r in rows if r.day >= args.since]
+    spending = [r for r in rows if r.cents > 0]
+    if len(spending) < len(rows):
+        print(f"Ignored {len(rows) - len(spending)} matching refund, credit "
+              "or empty row(s).")
+    kept = [r for r in spending if r.cents >= args.min * 100]
+    if len(kept) < len(spending):
+        print(f"Ignored {len(spending) - len(kept)} row(s) below {args.min}.")
+    return sorted(kept)
+
+
+def save(path, rows):
+    """Write the selected rows to a CSV readable by its owner only."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)  # the file may already have existed
+    with os.fdopen(fd, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["date", "title", "amount"])
+        writer.writerows((r.day, r.title, f"{r.cents / 100:.2f}") for r in rows)
+
+
+# Talking to Spliit
+
+def call(base, procedure, data=None, post=False):
+    """Call a tRPC procedure of Spliit and return its result."""
+    url = f"{base}/api/trpc/{procedure}"
+    body = json.dumps({"json": data})
+    if not post and data is not None:
+        url += "?" + urllib.parse.urlencode({"input": body})
+    request = urllib.request.Request(
+        url, body.encode() if post else None,
+        {"content-type": "application/json", "user-agent": "spliit-import"})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.load(response)["result"]["data"]["json"]
+    except urllib.error.HTTPError as error:
+        try:
+            detail = json.load(error)["error"]["json"]["message"]
+        except (ValueError, KeyError, TypeError):
+            detail = error.reason
+        raise SpliitError(f"{procedure}: HTTP {error.code}: {detail}") from error
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise SpliitError(f"{procedure}: {error}") from error
+
+
+def all_expenses(base, group):
+    cursor = 0
+    while True:
+        page = call(base, "groups.expenses.list",
+                    {"groupId": group, "limit": 100, "cursor": cursor})
+        yield from page["expenses"]
+        if not page["hasMore"]:
+            return
+        cursor = page["nextCursor"]
+
+
+def participants(base, group, args):
+    """Return the IDs of the payer and of those sharing the expenses."""
+    info = call(base, "groups.get", {"groupId": group})["group"]
+    if not info:
+        sys.exit("Group not found.")
+    people = {fold(p["name"]): p["id"] for p in info["participants"]}
+
+    def person(name):
+        if fold(name.strip()) not in people:
+            sys.exit(f"Unknown participant {name!r}. Known: {', '.join(people)}")
+        return people[fold(name.strip())]
+
+    payer = person(args.paid_by) if args.paid_by else None
+    if args.push and not payer:
+        sys.exit("--push needs --paid-by NAME, $SPLIIT_PAID_BY or --setup")
+    shared = ([person(n) for n in args.paid_for.split(",")]
+              if args.paid_for else list(people.values()))
+    return payer, shared
+
+
+# Saved settings
+
+def config_path():
+    base = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
+    return Path(base) / "spliit-import.json"
+
+
+def load_config():
+    try:
+        config = json.loads(config_path().read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as error:
+        sys.exit(f"Cannot read {config_path()}: {error}")
+    if not isinstance(config, dict):
+        sys.exit(f"{config_path()} does not hold a JSON object.")
+    return config
+
+
+def save_config(config):
+    path = config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(config, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    print(f"Saved to {path} (--setup to change).", file=sys.stderr)
+
+
+def ask(question):
+    print(question, end=" ", file=sys.stderr, flush=True)
+    try:
+        return input().strip()
+    except (EOFError, KeyboardInterrupt):
+        sys.exit("\nAborted.")
+
+
+def group_id(text):
+    """Accept a group ID or any URL of the group."""
+    return text.strip().split("?")[0].rstrip("/").split("/groups/")[-1].split("/")[0]
+
+
+def ask_group(base):
+    """Ask for a group until Spliit knows it; return its ID and participants."""
+    while True:
+        group = group_id(ask("Spliit group URL or ID:"))
+        if not group:
+            continue
+        try:
+            info = call(base, "groups.get", {"groupId": group})["group"]
+        except SpliitError as error:
+            sys.exit(str(error))
+        if info:
+            return group, [p["name"] for p in info["participants"]]
+        print("Group not found.", file=sys.stderr)
+
+
+def ask_payer(names):
+    for number, name in enumerate(names, 1):
+        print(f"  {number}. {name}", file=sys.stderr)
+    while True:
+        answer = ask("Who pays these expenses? (number or name)")
+        if answer.isdecimal() and 0 < int(answer) <= len(names):
+            return names[int(answer) - 1]
+        for name in names:
+            if fold(name) == fold(answer):
+                return name
+
+
+def ask_min():
+    while True:
+        answer = ask("Skip amounts below (Enter for none):").replace(",", ".")
+        try:
+            value = Decimal(answer or "0")
+        except InvalidOperation:
+            continue
+        if value.is_finite() and value >= 0:
+            return str(value)
+
+
+def settle(args):
+    """Fill the unset options from the saved answers, asking for missing ones."""
+    config = load_config()
+    changed = False
+    # --diagnose must work before anything is configured.
+    interactive = sys.stdin.isatty() and not args.diagnose
+    if args.setup:
+        if not interactive:
+            sys.exit("--setup needs a terminal, without --diagnose.")
+        config = {}
+
+    names = None
+    if not (args.group or config.get("group")) and interactive:
+        config["group"], names = ask_group(args.base)
+        changed = True
+    args.group = group_id(args.group or config.get("group") or "") or None
+
+    if not (args.paid_by or config.get("paid_by")) and interactive:
+        # The saved name belongs to the saved group, not to a one-off --group.
+        if names is None and args.group == config.get("group"):
+            info = call(args.base, "groups.get", {"groupId": args.group})["group"]
+            names = info and [p["name"] for p in info["participants"]]
+        if names:
+            config["paid_by"] = ask_payer(names)
+            changed = True
+    if not args.paid_by and args.group == config.get("group"):
+        args.paid_by = config.get("paid_by")
+
+    if args.min is None and "min" not in config and interactive:
+        config["min"] = ask_min()
+        changed = True
+    if args.min is None:
+        args.min = Decimal(config.get("min", "0"))
+    if changed:
+        save_config(config)
+
+
+# Duplicates
+
+def with_ids(rows, group):
+    """Pair each row with a stable 21-character expense ID.
+
+    Changing how the key is built would import past expenses a second time.
+    """
+    seen = {}
+    for row in rows:
+        key = f"{group}|{row.day}|{fold(row.title)}|{row.cents}"
+        seen[key] = seen.get(key, 0) + 1
+        digest = hashlib.sha256(f"{key}|{seen[key]}".encode()).digest()
+        yield base64.urlsafe_b64encode(digest).decode()[:21], row
+
+
+def expense_day(expense):
+    return dt.date.fromisoformat(expense["expenseDate"][:10])
+
+
+def similar_expenses(rows, expenses):
+    """Match rows to existing expenses of the same amount and a close date.
+
+    Each expense accounts for one row at most; the closest dates pair first.
+    """
+    pairs = sorted(
+        (abs((expense_day(e) - row.day).days), row.day, eid, i)
+        for eid, row in rows
+        for i, e in enumerate(expenses)
+        if e["amount"] == row.cents
+        and abs((expense_day(e) - row.day).days) <= SIMILAR_DAYS)
+    matches, used = {}, set()
+    for *_, eid, i in pairs:
+        if eid not in matches and i not in used:
+            matches[eid] = expenses[i]
+            used.add(i)
+    return matches
+
+
+def plan(rows, expenses, include_similar):
+    """Yield (ID, row, reason to skip it or None)."""
+    existing_ids = {e["id"] for e in expenses}
+    imported = {eid for eid, _ in rows if eid in existing_ids}
+    similar = {} if include_similar else similar_expenses(
+        [(eid, row) for eid, row in rows if eid not in imported],
+        [e for e in expenses if e["id"] not in imported])
+    taken = set()  # (day, amount) already seen in this file
+    for eid, row in rows:
+        reason = None
+        if eid in imported:
+            reason = "already imported"
+        elif eid in similar:
+            near = similar[eid]
+            reason = (f"skipped, similar to {near['title']!r} "
+                      f"({expense_day(near)})")
+        elif (row.day, row.cents) in taken and not include_similar:
+            reason = "skipped, same day and amount as another CSV row"
+        taken.add((row.day, row.cents))
+        yield eid, row, reason
+
+
+def create(base, group, category, payer, shared, eid, row):
+    call(base, "groups.expenses.create", {
+        "groupId": group, "expenseId": eid, "participantId": payer,
+        "expenseFormValues": {
+            "expenseDate": row.day.isoformat(),
+            "title": row.title[:200].ljust(2, "."),
+            "amount": row.cents, "category": category, "paidBy": payer,
+            "paidFor": [{"participant": i, "shares": 100} for i in shared],
+            "splitMode": "EVENLY", "isReimbursement": False,
+            "saveDefaultSplittingOptions": False}}, post=True)
+
+
+def sync(group, rows, args):
+    """Compare the rows with the group, and create the new ones if asked."""
+    payer, shared = participants(args.base, group, args)
+    expenses = list(all_expenses(args.base, group))
+    category = 0
+    if args.push:
+        categories = call(args.base, "categories.list")["categories"]
+        category = next(
+            (c["id"] for c in categories if c["name"] == CATEGORY), 0)
+
+    count = total = 0
+    for eid, row, reason in plan(list(with_ids(rows, group)), expenses,
+                                 args.include_similar):
+        status = reason or ("added" if args.push else "would add")
+        if not reason and args.push:
+            try:
+                create(args.base, group, category, payer, shared, eid, row)
+            except SpliitError as error:
+                sys.exit(f"{error}\nStopped after adding {count} expense(s). "
+                         "Running the same command again is safe.")
+        if not reason:
+            count += 1
+            total += row.cents
+        print(f"{row.day}  {row.cents / 100:9.2f}  {row.title[:40]:40}  {status}")
+    verb = "added" if args.push else "to add (dry run, use --push)"
+    print(f"{count} expense(s), {total / 100:.2f} in total, {verb}.")
+
+
+# Command line
+
+def parse_args():
+    env = os.environ.get
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+
+    source = p.add_argument_group("rows to import")
+    source.add_argument("csv", nargs="?", type=Path,
+                        help="default: the newest CSV in --dir")
+    source.add_argument("--dir", type=Path,
+                        default=Path.home() / ".local/share/downloads")
+    source.add_argument("--match", default=env("SPLIIT_MATCH") or DEFAULT_MATCH,
+                        help="regex, ignoring accents and case")
+    source.add_argument("--since", type=dt.date.fromisoformat, metavar="YYYY-MM-DD")
+    source.add_argument("--min", type=Decimal,
+                        help="skip amounts below this")
+    source.add_argument("--out", type=Path, help="also save those rows to a CSV")
+
+    spliit = p.add_argument_group("Spliit")
+    spliit.add_argument("--group", default=env("SPLIIT_GROUP"),
+                        help="group ID or URL")
+    spliit.add_argument("--setup", action="store_true",
+                        help="ask for the saved settings again")
+    spliit.add_argument("--base", default="https://spliit.app")
+    spliit.add_argument("--paid-by", default=env("SPLIIT_PAID_BY"), metavar="NAME")
+    spliit.add_argument("--paid-for", metavar="NAMES",
+                        help="comma-separated (default: everyone)")
+    spliit.add_argument("--push", action="store_true", help="create the expenses")
+    spliit.add_argument("--include-similar", action="store_true",
+                        help="also add rows resembling another expense")
+
+    reading = p.add_argument_group("reading the CSV")
+    reading.add_argument("--diagnose", action="store_true",
+                         help="report columns and match counts, not rows")
+    reading.add_argument("--date-col", metavar="NAME")
+    reading.add_argument("--label-col", metavar="NAME")
+    reading.add_argument("--amount-col", metavar="NAME")
+    reading.add_argument("--positive-is-spending", action="store_true")
+
+    args = p.parse_args()
+    try:
+        settle(args)
+    except (SpliitError, InvalidOperation) as error:
+        p.error(str(error) or "invalid saved minimum")
+    if not args.min.is_finite() or args.min < 0:
+        p.error("--min must be a positive amount")
+    try:
+        args.pattern = re.compile(args.match, re.I)
+    except re.error as error:
+        p.error(f"invalid --match: {error}")
+    if args.push and not args.group:
+        p.error("--push needs --group or $SPLIIT_GROUP")
+    return args
+
+
+def main():
+    args = parse_args()
+    path = args.csv or latest_csv(args.dir)
+    print(f"File: {path}", file=sys.stderr)
+    if args.diagnose:
+        diagnose(path, args, args.pattern)
+        return
+    rows = select(matching_rows(path, args, args.pattern), args)
+    if args.out:
+        save(args.out, rows)
+    if not args.group:
+        for row in rows:
+            print(f"{row.day}  {row.cents / 100:9.2f}  {row.title}")
+        print(f"{len(rows)} row(s). Give --group to compare with Spliit.")
+        return
+    try:
+        sync(args.group, rows, args)
+    except SpliitError as error:
+        sys.exit(str(error))
+
+
+if __name__ == "__main__":
+    main()

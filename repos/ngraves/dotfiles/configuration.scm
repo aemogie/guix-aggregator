@@ -130,7 +130,8 @@
  ((rde packages) #:select (strings->packages))
  (rde home services emacs)
  (contrib features emacs-xyz)
- (contrib features age))
+ (contrib features age)
+ (contrib features voice-typing))
 
 (use-modules (gnu home-services ssh)
              (gnu services security)
@@ -172,6 +173,25 @@
              (base32
               "056cv0vlqyacyhbmwr5651fzg1icyxbw61nkap7sd4j2x8qj7ila"))))))))))
 
+(define (feature-mglru)
+  "Enable the multi-generational LRU page reclaim at boot: compiled in but
+off by default, and only switchable through sysfs, not a kernel argument."
+  (feature-custom-services
+   #:feature-name-prefix 'mglru
+   #:system-services
+   (list (simple-service 'mglru (@ (gnu services shepherd)
+                                   shepherd-root-service-type)
+           (list ((@ (gnu services shepherd) shepherd-service)
+                  (provision '(mglru))
+                  (requirement '(file-systems))
+                  (one-shot? #t)
+                  (documentation "Enable the multi-generational LRU.")
+                  (start #~(lambda _
+                             (call-with-output-file
+                                 "/sys/kernel/mm/lru_gen/enabled"
+                               (lambda (port) (display "y" port)))
+                             #t))))))))
+
 (define (feature-sudoers-for-guix-deploy)
   (feature-custom-services
    #:feature-name-prefix 'sudoers-extra-for-guix-deploy
@@ -197,8 +217,9 @@ ARGS, one per ~a; ARGS may be strings, file-like objects or gexps."
 
 ;; mount-k / umount-k: the ministry share cgdd.sevs (Windows K:) at ~/K.
 ;; Only reachable through the Windows hotspot NetworkManager profile
-;; "NUM017627 2621", whose static routes and ipv4.dns-priority -10 live
-;; in NM's keyfile.  sudo still asks for the password on this machine.
+;; ministry-hotspot-wifi, whose static routes and DNS routing domains
+;; (resolved by NM's dnsmasq) are in passage, see feature-network-profiles.
+;; sudo still asks for the password on this machine.
 (define (feature-mount-k)
   (define bash (file-append (@ (gnu packages bash) bash) "/bin/bash"))
   (define coreutils (@ (gnu packages base) coreutils))
@@ -237,12 +258,169 @@ ARGS, one per ~a; ARGS may be strings, file-like objects or gexps."
            `((".local/bin/mount-k" ,mount-k)
              (".local/bin/umount-k" ,umount-k))))))
 
+;; Network profiles that follow me across machines and reinstalls.  Each one
+;; is a whole NetworkManager or iwd keyfile, secrets included, age-encrypted
+;; in passage as network/nm/NAME.nmconnection.age or network/iwd/FILE.age:
+;; passage is private, this repository is public, and SSIDs, routes and asset
+;; tags say too much.  At login, a PAM hook decrypts them with my key and
+;; hands them to network-profiles-install, run as root through a NOPASSWD
+;; sudo rule.  It installs them as managed-NAME.nmconnection and iwd files,
+;; leaves the ones edited in place (nmcli, nm-applet) alone with a warning,
+;; and removes the ones gone from passage.  Profiles made by hand are never
+;; touched; promote one with network-profile-adopt.  After editing passage,
+;; run network-profiles-sync [--force]; it logs to
+;; ~/.local/state/network-profiles.log, and at login to the PAM hooks log.
+(define* (network-profiles-features #:key passage-directory age-identity)
+  (define age (@ (gnu packages golang-crypto) age))
+  (define network-manager (@ (gnu packages gnome) network-manager))
+  (define coreutils (@ (gnu packages base) coreutils))
+  (define sudo "/run/privileged/bin/sudo")
+
+  (define (bin-path . packages)
+    #~(string-join (map (lambda (dir) (string-append dir "/bin"))
+                        (list #$@packages))
+                   ":"))
+
+  (define install
+    (program-file
+     "network-profiles-install"
+     #~(begin
+         (define %nm-directory "/etc/NetworkManager/system-connections")
+         (define %iwd-directory "/var/lib/iwd")
+         (define %state-file "/var/lib/network-profiles/hashes")
+         (define %nmcli #$(file-append network-manager "/bin/nmcli"))
+         (define %sha256sum #$(file-append coreutils "/bin/sha256sum"))
+         (load #$(local-file "files/network-profiles-install.scm")))))
+
+  (define sync
+    ((@ (rde system pam-hooks) pam-hook-program)
+     "network-profiles-sync"
+     #~(let* ((scandir (@ (ice-9 ftw) scandir))
+              (open-pipe* (@ (ice-9 popen) open-pipe*))
+              (close-pipe (@ (ice-9 popen) close-pipe))
+              (read-line (@ (ice-9 rdelim) read-line))
+              (network (string-append #$passage-directory "/network"))
+              (force? (member "--force" (cdr (command-line))))
+              (log-file (home-file ".local/state/network-profiles.log"))
+              (kinds '("nm" "iwd")))
+
+         (define (entries directory predicate)
+           (or (scandir directory predicate) '()))
+
+         (define (staged staging kind)
+           (string-append staging "/" kind))
+
+         (define (clean-up staging)
+           (for-each
+            (lambda (kind)
+              (let ((directory (staged staging kind)))
+                (when (file-exists? directory)
+                  (for-each (lambda (file)
+                              (delete-file (string-append directory "/" file)))
+                            (entries directory
+                                     (lambda (file)
+                                       (not (member file '("." ".."))))))
+                  (rmdir directory))))
+            kinds)
+           (rmdir staging))
+
+         (define (decrypt staging kind)
+           (let ((source (string-append network "/" kind)))
+             (mkdir (staged staging kind) #o700)
+             (when (file-exists? source)
+               (for-each
+                (lambda (entry)
+                  (unless (zero? (system* #$(file-append age "/bin/age")
+                                          "--decrypt"
+                                          "--identity" #$age-identity
+                                          "--output"
+                                          (string-append
+                                           (staged staging kind) "/"
+                                           (string-drop-right entry 4))
+                                          (string-append source "/" entry)))
+                    (error "cannot decrypt" (string-append source "/" entry))))
+                (entries source (lambda (file)
+                                  (string-suffix? ".age" file)))))))
+
+         (define (install staging)
+           (mkdir-p (dirname log-file))
+           (let ((port (apply open-pipe* OPEN_READ
+                              #$sudo "--non-interactive" "--" #$install
+                              (append (if force? '("--force") '())
+                                      (list staging))))
+                 (log (open-file log-file "a")))
+             (let loop ()
+               (let ((line (read-line port)))
+                 (unless (eof-object? line)
+                   ;; Lines are "LEVEL: MESSAGE".
+                   (match (string-index line #\:)
+                     (#f (hook-log "info" "~a" line))
+                     (i (hook-log (substring line 0 i) "~a"
+                                  (string-trim (substring line (+ i 1))))))
+                   (format log "~a ~a~%"
+                           (strftime "%Y-%m-%dT%H:%M:%S%z"
+                                     (localtime (current-time)))
+                           line)
+                   (loop))))
+             (close-port log)
+             (let ((code (or (status:exit-val (close-pipe port)) 128)))
+               (unless (zero? code)
+                 (error "network-profiles-install failed, exit code" code)))))
+
+         ;; Without it (passage not there yet), installing would remove
+         ;; every managed profile.
+         (unless (file-is-directory? network)
+           (error "no network directory in passage" network))
+         (umask #o077)
+         (let ((staging (mkdtemp "/tmp/network-profiles-XXXXXX")))
+           (dynamic-wind
+             (const #t)
+             (lambda ()
+               (for-each (lambda (kind) (decrypt staging kind)) kinds)
+               (install staging))
+             (lambda ()
+               (clean-up staging)))))))
+
+  (define adopt
+    (script-from-template
+     "network-profile-adopt" (local-file "files/network-profile-adopt.in")
+     (file-append (@ (gnu packages bash) bash) "/bin/bash")
+     (bin-path coreutils
+               (@ (gnu packages base) grep)
+               (@ (gnu packages base) sed)
+               (@ (gnu packages gawk) gawk)
+               (@ (gnu packages version-control) git-minimal)
+               (@ (gnu packages ssh) openssh)    ; ssh-keygen, to sign commits
+               age
+               network-manager)
+     passage-directory
+     (string-append age-identity ".pub")
+     sync))
+
+  (list
+   (feature-custom-services
+    #:feature-name-prefix 'network-profiles
+    #:home-services
+    (list (simple-service 'network-profiles-commands home-files-service-type
+            `((".local/bin/network-profiles-sync" ,sync)
+              (".local/bin/network-profile-adopt" ,adopt))))
+    #:system-services
+    (list (simple-service 'network-profiles-sudoers
+              (@ (rde system services admin) sudoers-service-type)
+            (list #~(string-append #$%user " ALL=(root) NOPASSWD: "
+                                   #$install)))))
+   (((@ (rde features linux) make-pam-hooks-feature)
+     'network-profiles-pam-hooks)
+    #:on-login sync)))
+
+
 ;; Machine record and %current-machine
 (define-record-type* <machine> machine make-machine
   machine?
   this-machine
   (name machine-name)                                    ; string
-  (efi machine-efi)                                      ; file-system
+  (efi machine-efi                                       ; string
+       (default #f))
   (encrypted-uuid-mapped machine-encrypted-uuid-mapped   ; maybe-uuid
                          (default #f))
   (btrfs-layout machine-btrfs-layout                     ; alist
@@ -258,7 +436,14 @@ ARGS, one per ~a; ARGS may be strings, file-like objects or gexps."
             (default #f))
   (offload? machine-offload?                             ; boolean
             (default #f))
-  (kernel-build-options machine-kernel-build-options     ; list of options
+  ;; Windows Subsystem for Linux: no disk, kernel or ssh daemon of its own.
+  (wsl? machine-wsl?                                     ; boolean
+        (default #f))
+  ;; Extra kernel configuration lines, as accepted by customize-linux's
+  ;; #:configs, e.g. "CONFIG_PAGE_TABLE_CHECK=y" or
+  ;; "# CONFIG_FOO is not set".  Non-empty means building the kernel
+  ;; locally: no substitutes.
+  (kernel-build-options machine-kernel-build-options     ; list of strings
                         (default '()))
   ;; SSH key identifying the ssh daemon, found in /etc/ssh/ssh_host_ed25519_key.pub
   (ssh-host-key machine-ssh-host-key                     ; string
@@ -298,7 +483,11 @@ E5DD64BC1FC283D096D6AD9E2049892130043C7DD38B79A49E169FC43D4CD937")
              (filter-map identity
                          (list
                           (or@ (nongnu packages linux) iwlwifi-firmware)
-                          (or@ (nongnu packages linux) ibt-hw-firmware)))))
+                          (or@ (nongnu packages linux) ibt-hw-firmware)
+                          ;; Tiger Lake DMC: display runtime power management.
+                          (or@ (nongnu packages linux) i915-firmware)
+                          ;; RTL8153B NIC in the ThinkPad USB-C Dock Gen2.
+                          (or@ (nongnu packages linux) realtek-firmware)))))
    (machine (name "2325k55")
             (efi "/dev/sda1")
             (encrypted-uuid-mapped "824f71bd-8709-4b8e-8fd6-deee7ad1e4f0")
@@ -330,19 +519,33 @@ ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIQPKzYGxm2U7EpTRHDO2sKV8P+VPIkVayz/TRp2F4Pn
             (ssh-pubkey "\
 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL4eWCzw1QyKx2J5xvL5okysfIeFN6I+lCpUCTx5kUg0")
             (guix-pubkey "\
-D4948F399C2E07238E6701F65F472D42AD86324C51D38A0FB48FA253D5A2F9AB"))))
+D4948F399C2E07238E6701F65F472D42AD86324C51D38A0FB48FA253D5A2F9AB"))
+   (machine (name "wsl")
+            (wsl? #t))))
 
+(define (running-on-wsl?)
+  (let ((file "/proc/sys/kernel/osrelease"))
+    (and (file-exists? file)
+         (string-contains-ci (call-with-input-file file read-line)
+                             "microsoft"))))
+
+(define (product-name)
+  (let ((file "/sys/devices/virtual/dmi/id/product_name"))
+    (if (file-exists? file)
+        (let ((raw-name (call-with-input-file file read-line)))
+          (string-downcase (car (string-split raw-name #\ ))))
+        (error (string-append file " doesn't exist!")))))
+
+;; DOTS_MACHINE selects another machine than the running one, e.g. to build
+;; the wsl profile from the laptop.
 (define %current-machine
   (make-parameter
-   (let ((product-name-file "/sys/devices/virtual/dmi/id/product_name"))
-     (if (file-exists? product-name-file)
-         (let* ((raw-name (call-with-input-file product-name-file read-line))
-                (name (string-downcase (car (string-split raw-name #\ )))))
-           (or (find (lambda (in) (equal? name (machine-name in)))
-                     %machines)
-               (error
-                (format #f "No machine matches '~a' product-name." name))))
-         (error (string-append product-name-file " doesn't exist!"))))))
+   (let ((name (or (getenv "DOTS_MACHINE")
+                   (and (running-on-wsl?) "wsl")
+                   (product-name))))
+     (or (find (lambda (in) (equal? name (machine-name in)))
+               %machines)
+         (error (format #f "No machine is named '~a'." name))))))
 
 
 ;;; Live systems.
@@ -440,6 +643,7 @@ D4948F399C2E07238E6701F65F472D42AD86324C51D38A0FB48FA253D5A2F9AB"))))
     #:cursor-theme (make-theme "Adwaita"
                                (@ (gnu packages gnome) adwaita-icon-theme)))
    (feature-wayland-cursor #:size 36)
+   (feature-wayland-clipboard)
    (feature-sway
     #:primary-wayland-compositor? #t
     #:xwayland? #f
@@ -448,7 +652,37 @@ D4948F399C2E07238E6701F65F472D42AD86324C51D38A0FB48FA253D5A2F9AB"))))
        --to-code
        (;; ($mod+w exec chromium --remote-debugging-port=9222)
         ;; ($mod+Shift+w exec chromium --incognito --remote-debugging-port=9222)
-        ($mod+Shift+m exec killall mpv)))
+        ($mod+Shift+m exec killall mpv)
+        ;; Prompt for a name for the focused workspace, kept as
+        ;; "<number>:<name>" so `workspace number N' still reaches it.
+        ;; An empty answer resets it to the bare number.
+        ($mod+F2 exec
+                 ,(program-file
+                   "sway-rename-workspace"
+                   #~(begin
+                       (use-modules (ice-9 popen) (ice-9 rdelim))
+                       (define (output-of command)
+                         (let* ((port (open-input-pipe command))
+                                (line (read-line port)))
+                           (close-pipe port)
+                           (if (eof-object? line) "" line)))
+                       (let ((number
+                              (output-of
+                               (string-append
+                                "swaymsg -t get_workspaces -r | "
+                                #$(file-append (@ (gnu packages web) jq)
+                                               "/bin/jq")
+                                " '.[] | select(.focused).num'")))
+                             (name
+                              (output-of
+                               (string-append
+                                #$(file-append (@ (gnu packages xdisorg) bemenu)
+                                               "/bin/bemenu")
+                                " -p workspace: </dev/null"))))
+                         (system* "swaymsg" "rename" "workspace" "to"
+                                  (if (string-null? name)
+                                      number
+                                      (string-append number ":" name)))))))))
 
       ,@(append-map
          (lambda (previous-key key number)
@@ -471,15 +705,19 @@ D4948F399C2E07238E6701F65F472D42AD86324C51D38A0FB48FA253D5A2F9AB"))))
            agrave)
          (iota 10 1))
 
+      ;; $mod+minus is workspace 6 on AZERTY; use ² for the scratchpad.
+      ;; feature-sway binds minus with --to-code, which a plain bindsym
+      ;; doesn't override, so unbind it with the same flag.
+      (unbindsym --to-code $mod+minus)
+      (unbindsym --to-code $mod+Shift+minus)
+      (bindsym --to-code $mod+Shift+twosuperior move scratchpad)
+      (bindsym --to-code $mod+twosuperior scratchpad show)
+
       (exec wlsunset -l 48.86 -L 2.35 -T 6500 -t 3000)
 
       (workspace_auto_back_and_forth yes)
       (focus_follows_mouse no)
       (smart_borders on)
-      ;; $mod+minus is workspace 6 on AZERTY; use ² for the scratchpad.
-      (bindsym --to-code $mod+Shift+twosuperior move scratchpad)
-      (bindsym --to-code $mod+twosuperior scratchpad show)
-
       (title_align center)
 
       (output * bg ,background fill)
@@ -503,6 +741,8 @@ D4948F399C2E07238E6701F65F472D42AD86324C51D38A0FB48FA253D5A2F9AB"))))
               alias $dock-external)
       (output "\"Philips Consumer Electronics Company PHL 243V7 UHB2233019298\""
               alias $right-external)
+      (output "\"Philips Consumer Electronics Company PHL 241V8 0x0000386B\""
+              alias $philips-external)
       (output "\"Philips Consumer Electronics Company PHL 243V7 0x000048D4\""
               alias $left-external)
       (output "\"Philips Consumer Electronics Company PHL 243V7 UHB2233017111\""
@@ -518,8 +758,6 @@ D4948F399C2E07238E6701F65F472D42AD86324C51D38A0FB48FA253D5A2F9AB"))))
                 position "0,1050" scale 2)))
       (profile docked
        ;; HDMI-A-1 is above eDP-1.
-      (output "\"Philips Consumer Electronics Company PHL 241V8 0x0000386B\""
-              alias $philips-external)
        ((output HDMI-A-1 enable mode "1920x1080@60Hz"
                 position "0,0" scale 1)
         (output eDP-1 enable mode "3840x2400@60Hz"
@@ -527,12 +765,6 @@ D4948F399C2E07238E6701F65F472D42AD86324C51D38A0FB48FA253D5A2F9AB"))))
       (profile docked-displayport
        ;; Keep the dock display above the laptop panel.
        ((output $dock-external enable mode "1920x1080@60Hz"
-                position "0,0" scale 1)
-        (output eDP-1 enable mode "3840x2400@60Hz"
-                position "0,1080" scale 2)))
-      (profile docked-top-displayport
-       ;; Keep the external display above the laptop panel.
-       ((output $top-external enable mode "1920x1080@60Hz"
                 position "0,0" scale 1)
         (output eDP-1 enable mode "3840x2400@60Hz"
                 position "0,1080" scale 2)))
@@ -545,6 +777,12 @@ D4948F399C2E07238E6701F65F472D42AD86324C51D38A0FB48FA253D5A2F9AB"))))
                 position "1920,0" scale 1)
         (output eDP-1 enable mode "3840x2400@60Hz"
                 position "0,1080" scale 2)))
+      (profile docked-top-displayport
+       ;; Keep the external display above the laptop panel.
+       ((output $top-external enable mode "1920x1080@60Hz"
+                position "0,0" scale 1)
+        (output eDP-1 enable mode "3840x2400@60Hz"
+                position "0,1080" scale 2)))
       (profile docked-dual-displayport
        ;; Match the displays by EDID identity because the dock's DP connector
        ;; names change depending on kernel probe and device creation order.
@@ -555,12 +793,6 @@ D4948F399C2E07238E6701F65F472D42AD86324C51D38A0FB48FA253D5A2F9AB"))))
                 position "1920,0" scale 1)
         (output eDP-1 enable mode "3840x2400@60Hz"
                 position "0,1080" scale 2)))
-      (profile mobile
-       ((output eDP-1 enable mode "3840x2400@60Hz"
-                position "0,0" scale 2)))))
-   (feature-sway-screenshot
-    #:screenshot-key 'F10)
-   (feature-waybar
       (profile docked-triple-displayport
        ;; Same as docked-dual-displayport, with the extra Philips display to
        ;; the left of the two others.  The laptop panel is below the center
@@ -573,9 +805,32 @@ D4948F399C2E07238E6701F65F472D42AD86324C51D38A0FB48FA253D5A2F9AB"))))
                 position "3840,0" scale 1)
         (output eDP-1 enable mode "3840x2400@60Hz"
                 position "1920,1080" scale 2)))
+      (profile mobile
+       ((output eDP-1 enable mode "3840x2400@60Hz"
+                position "0,0" scale 2)))))
+   (feature-sway-screenshot
+    #:screenshot-key 'F10)
+   (feature-waybar
     #:waybar-modules
     (list
-     ;; (waybar-sway-workspaces)
+     ;; rde's waybar-sway-workspaces only shows icons; show the names.
+     ((@@ (rde features wm) waybar-module)
+      'sway/workspaces
+      `((disable-scroll . #t)
+        (format . "{value}")
+        (all-outputs . #f))
+      `(((#{#workspaces}# button)
+         ((background . none)
+          (border-radius . 0.2em)
+          (margin . (0.4em 0.2em))
+          (padding . (0.2em 0.4em))
+          (color . @base05)))
+        ((#{#workspaces}# button.focused)
+         ((background . @base02)
+          (color . @base07)))
+        ((#{#workspaces}# button.urgent)
+         ((color . @base08))))
+      #:placement 'modules-left)
      ;; (waybar-sway-window)
      (waybar-tray)
      (waybar-idle-inhibitor)
@@ -613,6 +868,8 @@ D4948F399C2E07238E6701F65F472D42AD86324C51D38A0FB48FA253D5A2F9AB"))))
    ;; Non WM-related features.
    (feature-backlight #:step 5)
    (feature-pipewire)
+   ;; $mod+² is the scratchpad, so hold $mod+v to dictate.
+   (feature-voice-typing #:trigger-key 'v)
    (feature-mpv)
    (feature-imv)
    (feature-libreoffice)))
@@ -728,7 +985,7 @@ D4948F399C2E07238E6701F65F472D42AD86324C51D38A0FB48FA253D5A2F9AB"))))
 
 
 ;;; SSH
-(define private-key
+(define (get-private-key)
   (find-home "~/.local/share/ssh/id_encrypt"))
 
 ;; Maybe there a better way to send the pipe into a guix shell with all three
@@ -769,8 +1026,8 @@ PACKAGE when it's not available in the store.  Note that this procedure calls
             env " -S"
             " PASSAGE_AGE=" age
             " PASSAGE_DIR=" (string-append cwd "/files/pass")
-            " PASSAGE_IDENTITIES_FILE=" private-key
-            " PASSAGE_RECIPIENTS_FILE=" private-key ".pub "
+            " PASSAGE_IDENTITIES_FILE=" (get-private-key)
+            " PASSAGE_RECIPIENTS_FILE=" (get-private-key) ".pub "
             passage " show ssh/ssh_" id " 2>/dev/null")))
          (key (read-line port))
          (alist (recutils->alist port)))
@@ -877,7 +1134,14 @@ PACKAGE when it's not available in the store.  Note that this procedure calls
       (add-to-list 'savehist-ignored-variables 'command-history))
 
     ;; bibliography
-    (setopt citar-library-file-extensions '("pdf.lz" "pdf" "docx.lz"))
+    (setopt citar-library-file-extensions '("pdf.lz" "pdf" "docx.lz" "html"))
+    ;; notes carry their citekeys in ROAM_REFS, without a dedicated tag
+    (setopt citar-vulpea-references-property "ROAM_REFS"
+            citar-vulpea-keyword nil)
+    ;; emacs-lfs-s3-cache (growl-at) defaults to its CLI's store path.
+    (when (require 'lfs-s3-cache nil t)
+      (setq lfs-s3-cache-repositories '("~/resources"))
+      (lfs-s3-cache-mode 1))
     (setopt citadel-resources-directory "~/resources")
     (setopt citadel-dois-file "dois.txt")
     (setopt citadel-gen-bib-file "gen.bib")
@@ -927,14 +1191,17 @@ PACKAGE when it's not available in the store.  Note that this procedure calls
    ;; (@ (nrepl-python-channel) nrepl-python)
    (strings->packages
     ;; "emacs-borg"
+    "emacs-code-cells"
     "emacs-forge"
     "emacs-jsonrpc"
+    "emacs-jupyter"
     ;; "emacs-magit-stgit"
     "emacs-mcp-server"
     "emacs-persid"
     ;; "emacs-parseedn"
     ;;"emacs-hl-todo"
     "emacs-claude-code-ide"
+    "emacs-codex-ide"
     "emacs-consult-dir"
     "emacs-consult-org-roam"
     "emacs-restart-emacs"
@@ -1094,7 +1361,9 @@ PACKAGE when it's not available in the store.  Note that this procedure calls
                 (sha256
                  (base32
                   "1xqhqibvf6d8ql3hl5l486wgy76m8z0a2ix28phbkn2jj4c79kkl")))))))
-     (list (feature-guile #:emacs-arei emacs-arei
+     (list (feature-guile #:guile; (@ (gnu packages guile) guile-)
+                          (@ (gnu packages guile) guile-3.0-latest)
+                          #:emacs-arei emacs-arei
                           #:guile-ares-rs (@ (gnu packages guile-xyz) guile-ares-rs))
            (feature-python
             #:emacs-arei-python
@@ -1130,42 +1399,85 @@ watcher again, making the example recursive but user-paced."
         (unless (zero? status)
           (error "emacsclient append callback failed" status path)))))
 
-(define %base-features
+;; `sudo guix system reconfigure' clones the local channel submodules as
+;; root, which git refuses ("dubious ownership") unless they are listed as
+;; safe directories: both the working trees and their .git/modules gitdirs.
+;; Run it without -E so that root uses its own HOME, cache and git config.
+(define %channel-safe-directories
+  (let ((channels (string-append cwd "/channels"))
+        (modules (string-append cwd "/.git/modules/channels")))
+    (append-map
+     (lambda (name)
+       (filter file-exists?
+               (list (string-append channels "/" name)
+                     (string-append modules "/" name))))
+     (or (scandir channels
+                  (lambda (name)
+                    (and (not (member name '("." "..")))
+                         (file-is-directory?
+                          (string-append channels "/" name)))))
+         '()))))
+
+(define (feature-root-git-safe-directories)
+  (feature-custom-services
+   #:feature-name-prefix 'root-git-safe-directories
+   #:system-services
+   (list
+    (simple-service
+     'root-git-safe-directories special-files-service-type
+     `(("/root/.gitconfig"
+        ,(plain-file
+          "root-gitconfig"
+          (string-append
+           "[safe]\n"
+           (string-concatenate
+            (map (cut format #f "\tdirectory = ~a\n" <>)
+                 %channel-safe-directories))))))))))
+
+(define (feature-ministry-proxy criteria . args)
+  "Reach the web through the ministry proxy on the networks matching CRITERIA,
+and the ministry domains directly.  Pass ARGS to feature-network-proxy."
+  (apply feature-network-proxy
+         #:profiles
+         `((ministry
+            (match . ,criteria)
+            (upstream . "confproxy.proxy.developpement-durable.gouv.fr:8080")
+            (direct-domains . (".rie.gouv.fr"
+                               ".din.developpement-durable.gouv.fr"
+                               ".proxy.developpement-durable.gouv.fr"))
+            (ssh-via-proxy . ("github.com"))))
+         args))
+
+(define (get-base-features)
   (append
    (list
-    (feature
-     (name 'eduroam)
-     (home-services-getter
-      (const
-       (list
-        (simple-service 'eduroam-provisioning
-                        home-files-service-type
-                        `((".local/bin/provision-eduroam"
-                           ,(local-file "files/provision-eduroam")))))))
-     (system-services-getter
-      (const
-       (list
-        (simple-service
-         'upjv-eduroam-installer
-         etc-service-type
-         `(("eduroam/install-upjv-eduroam"
-            ,(local-file "files/install-upjv-eduroam"))))
-        (simple-service
-         'upjv-eduroam-provisioning
-         (@ (gnu services) activation-service-type)
-         #~(let ((status (system* "/bin/sh"
-                                 #$(local-file "files/install-upjv-eduroam"))))
-             (unless (zero? status)
-               (error "failed to provision UPJV eduroam" status))))))))
     (feature-codegraph)
     (feature-rtk)
     ;; GitLab token (scope api) in passage, read at each glab call.
     (feature-glab
      #:token-command (list (file-append (specification->package "pass-age")
                                         "/bin/passage")
-                           "show" "gitlab/glab-token"))
+                           "show" "gitlab/glab-token")
+     #:hosts
+     `(("gitlab-forge.din.developpement-durable.gouv.fr"
+        ,(file-append (specification->package "pass-age") "/bin/passage")
+        "show" "gitlab/din-forge-token")))
+    ;; Codeberg API token in passage, read at each berg call.
+    (feature-codeberg
+     #:token-command (list (file-append (specification->package "pass-age")
+                                        "/bin/passage")
+                           "show" "codeberg/berg-token"))
     (feature-shepherd)
     (feature-shepherd-mcp)
+    (feature-loopx-portfolio-observer
+     #:controller
+     (local-file
+      "/home/graves/projects/src/shepherd-mcp/experiments/loopx-portfolio/portfolio_trial.py")
+     #:config
+     (local-file
+      "/home/graves/projects/src/shepherd-mcp/experiments/loopx-portfolio/config-human-fourth-iteration.json")
+     #:state
+     "/home/graves/.local/state/shepherd-mcp/loopx-portfolio/20260828-human-iteration-4-001")
     (feature-shepherd-nrepl
      #:guile-ares-shepherd (@ (growl-at packages) guile-ares-shepherd))
     ;; Must match whatever package feature-emacs resolves to
@@ -1188,17 +1500,18 @@ watcher again, making the example recursive but user-paced."
     ;; Since it contains basic things like elogind, I'm not sure we
     ;; can actually avoid to pass that there.
     (feature-desktop-services)
-    (feature-networking #:mdns? #t)
-    (feature-network-proxy
-     #:profiles
-     `((ministry
-        ;; Windows hotspot shared from a ministry laptop.
-        (match . ((wpad . "confproxy.proxy.developpement-durable.gouv.fr")))
-        (upstream . "confproxy.proxy.developpement-durable.gouv.fr:8080")
-        (direct-domains . (".rie.gouv.fr"
-                           ".din.developpement-durable.gouv.fr"
-                           ".proxy.developpement-durable.gouv.fr"))
-        (ssh-via-proxy . ("github.com")))))
+    (feature-networking
+     #:mdns? #t
+     ;; Split DNS for the ministry hotspot: its resolver only knows the
+     ;; ministry domains, set as routing domains of ministry-hotspot-wifi (see
+     ;; network-profiles-features).
+     #:dns "dnsmasq")
+    ;; Windows hotspot shared from a ministry laptop.
+    ;; Its DHCP leases do not always carry the WPAD option, hence the
+    ;; connection name.  The profile only applies while a proxy answers.
+    (feature-ministry-proxy
+     '((connection-id . "ministry-hotspot-wifi")
+       (wpad . "confproxy.proxy.developpement-durable.gouv.fr")))
     (feature-fonts
      #:default-font-size 14
      #:extra-font-packages
@@ -1239,7 +1552,23 @@ watcher again, making the example recursive but user-paced."
                                 (string-append
                                  (getenv "HOME")
                                  "/.local/var/lib/retrieve/recoll-general"))))))
-      ;; The previous Home generation remains the one-command rollback path.
+      ;; Optional LFS document cache; activated after a verified OVH/Citar pilot.
+      ;; At most five evictions; detailed log in $XDG_STATE_HOME/lfs-s3-cache/.
+      (simple-service
+          'lfs-s3-cache-gc
+          (@ (gnu home services mcron) home-mcron-service-type)
+        (list #~(job '(next-hour '(3))
+                     (lambda ()
+                       (system*
+                        #$(file-append
+                           (@ (growl-at packages lfs-s3-cache) lfs-s3-cache)
+                           "/bin/lfs-s3-cache-daily")
+                        (string-append (getenv "HOME") "/resources"))))))
+      ;; plans/rde-emacs/04-on-demand-live-reload.md: registers
+      ;; reload-file/-package/-fragment/-status/-cancel `herd' actions.
+      ;; Not yet verified end to end -- see (guix-rde emacs shepherd)'s
+      ;; Commentary for what to check first if `guix home reconfigure'
+      ;; fails to build or `herd' can't find the service afterwards.
       (service home-emacs-development-service-type)
       (service home-emacs-adoption-service-type)
       (service home-emacs-live-controller-service-type)))
@@ -1259,20 +1588,11 @@ watcher again, making the example recursive but user-paced."
     ;; not enough.
     ((make-pam-hooks-feature 'xdg-activate-on-login)
      #:on-login
-     (program-file
+     ((@ (rde system pam-hooks) symlinks-on-login-program)
       "xdg-activate-on-login"
-      #~(let* ((user (getenv "USER"))
-               (pw (getpw user))
-               (home (passwd:dir pw))
-               (cache (string-append home "/.cache")))
-
-          (define (symlink-cache->home name)
-            (symlink (string-append cache "/" name)
-                     (string-append home "/." name)))
-
-          (symlink-cache->home "claude")
-          (symlink-cache->home "codex")
-          (symlink-cache->home "headroom")))))))
+      '((".claude" . ".cache/claude")
+        (".codex" . ".cache/codex")
+        (".headroom" . ".cache/headroom")))))))
 
 (define (get-main-features)
   (append
@@ -1283,7 +1603,7 @@ watcher again, making the example recursive but user-paced."
         #:feature-name-prefix 'cups
         #:system-services
         (list (service (@ (gnu services cups) cups-service-type))))
-       (feature-docker)
+       (feature-docker #:emacs-docker emacs-docker)
        ;; (feature-podman)
 
        (feature-bluetooth)
@@ -1348,7 +1668,14 @@ watcher again, making the example recursive but user-paced."
 
        (feature-tmux)
        ;; (feature-ungoogled-chromium #:default-browser? #t)
-       (let ((firefox-container
+       (let* ((scmiddleware  ; driver for the ministry smart card
+               (primitive-load
+                (string-append cwd "/files/idopte-scmiddleware.scm")))
+              (firefox-policies
+               (plain-file "policies.json" "\
+{\"policies\": {\"SecurityDevices\": {\"Add\": {
+  \"Carte agent\": \"/usr/lib/SCMiddleware/libidop11.so\"}}}}\n"))
+              (firefox-container
               (xdg-container
                (name "firefox")
                (wrap-package (@ (nongnu packages mozilla) firefox))
@@ -1356,11 +1683,35 @@ watcher again, making the example recursive but user-paced."
                (shared #~((bash-var-substitute
                            "$XDG_DATA_HOME/mozilla=$XDG_CONFIG_HOME/mozilla")
                           (bash-var-substitute
-                           "$XDG_DATA_HOME/downloads=$HOME/Downloads")))
+                           "$XDG_DATA_HOME/downloads=$HOME/Downloads")
+                          ;; Share the HOME subvolumes, not HOME itself: a
+                          ;; recursive bind of HOME, mounted after the mappings
+                          ;; above, would hide them (and the mozilla profile).
+                          (bash-var-substitute "$HOME/spheres")
+                          (bash-var-substitute "$HOME/resources")
+                          (bash-var-substitute "$HOME/projects")
+                          (bash-var-substitute "$HOME/archives")))
                (exposed #~((bash-var-substitute "$HOME/.local")
                            "/dev/bus/usb" ; YubiKey
+                           "/run/udev" ; FIDO device metadata and discovery
+                           "/sys/class/hidraw" ; FIDO hidraw enumeration
                            "/dev/video0" ; webcam
-                           "/dev/snd"))   ; microphone
+                           "/dev/snd"   ; microphone
+                           ;; Smart card: pcscd socket, driver at its
+                           ;; hard-coded paths, and the driver's libraries.
+                           "/run/pcscd"
+                           (cons #$(file-append scmiddleware "/lib/SCMiddleware")
+                                 "/usr/lib/SCMiddleware")
+                           (cons #$(file-append scmiddleware "/share/SCMiddleware")
+                                 "/usr/share/SCMiddleware")
+                           (cons #$(file-append scmiddleware "/etc/idoss.conf")
+                                 "/etc/idoss.conf")
+                           (cons #$(file-append scmiddleware "/etc/idoss.lic")
+                                 "/etc/idoss.lic")
+                           (cons #$firefox-policies
+                                 "/etc/firefox/policies/policies.json")
+                           #$(gexp-input (@ (gnu packages gcc) gcc) "lib")
+                           #$(@ (gnu packages security-token) pcsc-lite)))
                (preserved-env '(;; "^GTK_DATA_PREFIX$"
                                 "^MOZ_ENABLE_WAYLAND$")))))
          (feature-librewolf
@@ -1410,12 +1761,17 @@ watcher again, making the example recursive but user-paced."
         (cons*
          (@ (gnu packages version-control) git-lfs)
          (@ (gnu packages version-control) lfs-s3)
+         (@ (growl-at packages lfs-s3-cache) lfs-s3-cache)
+         (@ (growl-at packages lfs-s3-cache) emacs-lfs-s3-cache)
+         ;; `git repro' (and the `guix submodule' extension) for channels/.
+         (@ (growl-at packages guix-submodule) guix-submodule)
          ;; (@ (rde packages rust-xyz) rbw-with-ssh)
          (@ (gnu packages gnupg) pinentry-qt)
          (gexp-input (@ (gnu packages search) recoll-cli) "python")
          ;; (@ (claude-desktop-package) claude-desktop-container)
          (strings->packages
           "recoll-cli"
+          "socat"
           "hicolor-icon-theme" "adwaita-icon-theme" ; themes
           "alsa-utils"  ; sound
           "wev" "wlsunset" "cage"  ; wayland
@@ -1521,7 +1877,10 @@ watcher again, making the example recursive but user-paced."
         (mount-point "/home")
         (type "btrfs")
         (device "/dev/mapper/enc")
-        (options "autodefrag,compress=zstd,subvol=home")
+        ;; noatime is a mount flag, not an fs option: btrfs rejects it
+        ;; as data, so it goes in FLAGS.
+        (flags '(no-atime))
+        (options "compress=zstd,subvol=home")
         (dependencies (or (and=> (get-mapped-device) list) '())))))
 
 (define get-btrfs-file-system
@@ -1531,11 +1890,16 @@ watcher again, making the example recursive but user-paced."
        (type "btrfs")
        (device "/dev/mapper/enc")
        (mount-point mount-point)
+       ;; no-atime: atime updates are metadata CoW writes that also make
+       ;; snapshots diverge.  It must be a flag (MS_NOATIME), not an option
+       ;; string entry, or btrfs refuses to mount.  No autodefrag: useless
+       ;; write amplification on SSD with compression.
+       (flags (if (string=? "/swap" mount-point) '() '(no-atime)))
        (options
         (format #f "~asubvol=~a"
                 (if (string=? "/swap" mount-point)
                     "nodatacow,nodatasum,compress=no,"
-                    "autodefrag,compress=zstd,")
+                    "compress=zstd,")
                 subvol))
        (needed-for-boot? (member mount-point
                                  '("/gnu/store" "/boot" "/var/guix")))
@@ -1650,40 +2014,43 @@ watcher again, making the example recursive but user-paced."
                                  %efivars-file-system
                                  %immutable-store))
       (feature-kernel
-       #:kernel (if (null? (machine-firmware machine))
-                    linux-libre
-                    (@ (nongnu packages linux) linux))
+       ;; Pinned to 7.2 (7.2.15): on 2026-12-08, 7.3.5 corrupted a page
+       ;; table ("BUG: Bad page map ... pte:00000012ffffffff" right after
+       ;; plugging the USB-C dock) and then panicked.  Switch back to
+       ;; linux-libre / linux once a 7.3.x release fixes it.
+       #:kernel
+       (let ((kernel (if (null? (machine-firmware machine))
+                         linux-libre-7.2
+                         (@ (nongnu packages linux) linux-7.2)))
+             (configs (machine-kernel-build-options machine)))
+         (if (null? configs)
+             kernel
+             (customize-linux #:linux kernel #:configs configs)))
        #:initrd (or (or@ (nongnu system linux-initrd) microcode-initrd)
                     (@ (gnu system linux-initrd) base-initrd))
        #:initrd-modules
        (append (list "vmd") (@(gnu system linux-initrd) %base-initrd-modules))
        #:kernel-arguments  ; not clear, but these are additional to defaults
-       (list "modprobe.blacklist=pcspkr" "rootfstype=tmpfs")
+       (list "modprobe.blacklist=pcspkr" "rootfstype=tmpfs"
+             ;; Compressed RAM cache in front of the Btrfs swapfile, for
+             ;; big guix builds; lz4 is built in, zstd is only a module.
+             "zswap.enabled=1" "zswap.compressor=lz4"
+             ;; Huge pages only for programs asking for them: avoids
+             ;; memory bloat and compaction stalls under build load.
+             "transparent_hugepage=madvise")
        #:firmware (machine-firmware machine))
       (feature-base-services)
-      (feature-more-substitutes))
+      (feature-more-substitutes)
+      (feature-mglru)
+      (feature-root-git-safe-directories))
      ;; Layout-specific features
      (if (machine-home-impermanence? machine)
          (list
           (feature-user-pam-hooks
+           ;; Logs go to /var/log/pam-hooks.log; pass #:debug? #t to get
+           ;; every step and backtraces there.
            #:on-login
-           (program-file
-            "guix-home-activate-on-login"
-            #~(let* ((user (getenv "USER"))
-                     (pw (getpw user))
-                     (home (passwd:dir pw))
-                     (profile
-                       (string-append "/var/guix/profiles/per-user/" user)))
-                (chdir home)
-                (unless (file-exists? ".guix-home")
-                  (symlink (string-append profile "/guix-home")
-                           ".guix-home"))
-                (unless (file-exists? ".config/guix/current")
-                  (mkdir ".config")
-                  (mkdir ".config/guix")
-                  (symlink (string-append profile "/current-guix")
-                           ".config/guix/current"))
-                (system ".guix-home/activate")))))
+           ((@ (rde system pam-hooks) guix-home-on-login-program))))
          (list))
      ;; Device specific features
      (if (machine-nvidia? machine)
@@ -1724,6 +2091,7 @@ watcher again, making the example recursive but user-paced."
                 #:age (hidden-package (@ (gnu packages golang-crypto) age))
                 #:age-ssh-key (find-home "~/.local/share/ssh/id_encrypt"))
                (feature-security-token)
+               (feature-mount-k)
                (feature-password-store
                 #:default-pass-prompt? #t
                 #:default-otp-prompt? #t
@@ -1741,6 +2109,9 @@ watcher again, making the example recursive but user-paced."
                       (map machine->build-machine-gexp
                            (filter machine-offload?
                                    (delete machine %machines)))))))))
+         (network-profiles-features
+          #:passage-directory (string-append cwd "/files/pass")
+          #:age-identity (find-home "~/.local/share/ssh/id_encrypt"))
          (force %mail-features)))
        (_ '()))
      ;; Cross-machine features (ssh daemon + guix daemon offload)
@@ -1767,7 +2138,8 @@ watcher again, making the example recursive but user-paced."
        (list
         (simple-service 'local-ssh-machines home-ssh-service-type
           (home-ssh-extension
-           (extra-config (map machine->ssh-host %machines))))))
+           (extra-config (map machine->ssh-host
+                              (remove machine-wsl? %machines)))))))
       (feature-custom-services
        #:feature-name-prefix 'build-machines-keys
        #:system-services
@@ -1779,13 +2151,122 @@ watcher again, making the example recursive but user-paced."
                   (filter machine-guix-pubkey %machines)))))))))))
 
 
+;;; Windows Subsystem for Linux
+;; The ministry Windows computer, see files/wsl/README.  It is managed by the
+;; ministry: no private key, password store or mail there, hence unsigned
+;; commits.
+
+(define (get-wsl-initial-os)
+  (let ((base ((@ (gnu system images wsl2) make-wsl-os) #:user %user)))
+    (operating-system
+      (inherit base)
+      ;; WSL mounts / itself, but `guix system reconfigure' requires a root
+      ;; file system.  With this type, it does not look for the device, and an
+      ;; accidental `mount -a' fails instead of hiding /.
+      (file-systems (list (file-system
+                            (mount-point "/")
+                            (device "none")
+                            (type "virtiofs")
+                            (check? #f))))
+      ;; rde adds the account itself.
+      (users (remove (lambda (account)
+                       (string=? ((@ (gnu system shadow) user-account-name) account)
+                                %user))
+                     (operating-system-users base))))))
+
+(define (feature-wsl-base)
+  "Replace feature-base-services on WSL, which has no console, udev or login
+manager.  rde drops the services of the initial operating system, so declare
+again those of make-wsl-os."
+  (define (get-system-services config)
+    (list
+     (service guix-service-type
+              (guix-configuration
+                (http-proxy (get-value 'network-proxy config #f))))
+     (service nscd-service-type)
+     ;; nscd requires a system log.
+     (service (@ (gnu services shepherd) shepherd-system-log-service-type))
+     (service special-files-service-type
+              `(("/bin/sh" ,(file-append (@ (gnu packages bash) bash)
+                                         "/bin/sh"))
+                ("/bin/mount" ,(file-append util-linux "/bin/mount"))
+                ("/usr/bin/env" ,(file-append (@ (gnu packages base) coreutils)
+                                              "/bin/env"))))
+     ;; The boot program creates the user's runtime directory, not its parent.
+     (simple-service 'run-user activation-service-type
+       #~(begin
+           (use-modules (guix build utils))
+           (mkdir-p "/run/user")))
+     (simple-service 'wsl-conf etc-service-type
+       `(("gai.conf" ,(local-file "files/wsl/gai.conf"))
+         ("wsl.conf" ,(local-file "files/wsl/wsl.conf"))
+         ("wsl-distribution.conf"
+          ,(local-file "files/wsl/wsl-distribution.conf"))))))
+
+  (feature
+   (name 'wsl-base)
+   (values
+    `((wsl-base . #t)
+      ;; No terminal emulator reads the SHELL set by feature-zsh.
+      (login-shell . ,(file-append (@ (gnu packages shells) zsh)
+                                   "/bin/zsh"))))
+   (system-services-getter get-system-services)))
+
+(define (get-wsl-features)
+  (list
+   (feature-host-info
+    #:host-name "wsl"
+    #:timezone  "Europe/Paris"
+    #:locale "en_US.utf8")
+   (feature-wsl-base)
+   (feature-more-substitutes)
+   ;; Instead of feature-shepherd, which leaves it to the desktop session to
+   ;; start the Shepherd, and feature-direnv: both also run an Emacs server.
+   (feature-custom-services
+    #:feature-name-prefix 'wsl-home
+    #:home-services
+    (list
+     (service (@ (gnu home services shepherd) home-shepherd-service-type))
+     (simple-service 'direnv-zsh-hook
+         (@ (rde home services shells) home-zsh-service-type)
+       ((@ (rde home services shells) home-zsh-extension)
+        (zshrc (list "eval \"$(direnv hook zsh)\""))))))
+   ;; WSL has no NetworkManager: go through the proxy whenever it answers,
+   ;; that is while the VPN is on.
+   (feature-ministry-proxy '((any . #t)) #:network-manager #f)
+   (feature-zsh #:enable-zsh-autosuggestions? #t)
+   (feature-bash)
+   (feature-tmux)
+   (feature-git #:sign-commits? #f #:git-send-email? #f)
+   ((@ (snakemake-guix features) feature-snakemake))
+   (feature-xdg)
+   (feature-base-packages
+    #:home-packages
+    (strings->packages "direnv" "postgresql" "rsync" "recutils" "curl" "jq"
+                       "htop" "unzip" "zip"
+                       ;; On Debian, Guix's curl and git find no certificates
+                       ;; otherwise.
+                       "nss-certs"
+                       ;; Sets GUIX_PYTHONPATH, where Snakemake finds plugins.
+                       "python")
+    ;; The default, glibc-locales, takes 1 GB.
+    #:base-home-packages
+    (list (@ (gnu packages base) glibc-utf8-locales)))))
+
+
 ;;; rde-config and helpers for generating home-environment and
 ;;; operating-system records.
 
-(define* (get-config #:key (integrate-he-in-os? #f))
+(define (get-wsl-config)
+  (rde-config
+   (initial-os (get-wsl-initial-os))
+   (features (append %user-features (get-wsl-features)))
+   (integrate-he-in-os? #t)))
+
+(define* (get-default-config #:key (integrate-he-in-os? #f))
   (let* ((config (rde-config
                   (features (append %user-features
-                                    %base-features
+                                    (get-base-features)
                                     (get-main-features)
                                     (get-machine-features)))
                   (integrate-he-in-os? integrate-he-in-os?)))
@@ -1798,6 +2279,11 @@ watcher again, making the example recursive but user-paced."
     (if dev-packages
         (override-rde-config-with-values config dev-packages)
         config)))
+
+(define (get-config . args)
+  (if (machine-wsl? (%current-machine))
+      (get-wsl-config)
+      (apply get-default-config args)))
 
 ;; Dispatcher, self explanatory.
 (match-let* ((((? (lambda (cmd)
@@ -1813,7 +2299,10 @@ watcher again, making the example recursive but user-paced."
      (match-let (((action opts ...) rest))
        (match action
          ("vm" (force my-installation-os))
-         ("image" (force my-installation-os))
+         ;; On WSL, the system itself: guix system image -t wsl2.
+         ("image" (if (machine-wsl? (%current-machine))
+                      (rde-config-operating-system (get-config))
+                      (force my-installation-os)))
          ;; sudo -E guix system CMD configuration.scm
          (_
           (or (and-let* ((nvidia (machine-nvidia? (%current-machine)))
@@ -1904,7 +2393,6 @@ rde, home, pull, and system subcommands only!"))))
 ;; - age integration or sequoia.
 ;; - OVH email aliases.
 ;; - maybe switch to programmer-beop: `https://github.com/luxcem/programmer-beop'
-               (feature-mount-k)
 
 ;;; Currently abandonned:
 ;; - system-connection services. see commit log.

@@ -1,0 +1,98 @@
+Guix on the ministry Windows computer (WSL2)
+============================================
+
+The `wsl' machine of configuration.scm gives two things: a Guix Home profile
+for the Debian WSL, and a Guix System WSL image to replace it later.  Inside
+WSL it is selected by itself; elsewhere, set DOTS_MACHINE=wsl.
+
+No private key, password store or mail goes there.  Keep database host names
+and ~/.pgpass out of this repository, which is public.
+
+
+Windows
+-------
+Copy `wslconfig' to %USERPROFILE%\.wslconfig, then run `wsl --shutdown'.
+
+
+Clone (Debian)
+--------------
+Only channels/* is needed.  files/pass is private, emacs/source is large.
+
+    git clone https://git.sr.ht/~ngraves/dotfiles dots && cd dots
+    git submodule update --init channels
+    for c in brainy guile-wayland; do
+      git -C channels/$c checkout -B master &&
+      git -C channels/$c -c user.name=$USER -c user.email=$USER@localhost \
+          am "$PWD"/patches/$c/*.patch
+    done
+    guix pull -C files/bootstrap/channels.scm --disable-authentication
+    hash -r
+    guix submodule pull --disable-authentication
+
+The pinned brainy and guile-wayland do not build without their patches.  Do not
+apply those of patches/rde: the pinned commit has its own version of them.
+The first pull only installs `guix submodule', which then pulls all channels.
+
+
+Home profile (Debian)
+---------------------
+    guix home reconfigure configuration.scm
+    sudo usermod -s ~/.guix-home/profile/bin/zsh $USER      # login shell
+
+The Linux user must be `graves', or change %user in configuration.scm.
+
+Open a new terminal: the first login starts the Shepherd, hence the proxy.
+Then prefer IPv4, which the proxy needs (see gai.conf), and let guix-daemon use
+the proxy:
+
+    sudo tee -a /etc/gai.conf < files/wsl/gai.conf
+    herd restart network-proxy
+    herd start network-proxy-watcher
+    units=/etc/systemd/system
+    sudo install -D -m 644 files/wsl/gnu-store-lazy.conf \
+        $units/gnu-store.mount.d/lazy.conf
+    sudo install -D -m 644 files/wsl/guix-daemon-proxy.conf \
+        $units/guix-daemon.service.d/proxy.conf
+    sudo systemctl daemon-reload
+    sudo systemctl restart guix-daemon
+
+Without gnu-store-lazy.conf, that restart leaves the daemon with a read-only
+store, until the next `wsl --shutdown'.
+
+
+Network
+-------
+Programs use the local proxy on 127.0.0.1:3128.  It goes through the ministry
+proxy while that one answers, so with the VPN on, and directly otherwise.  It
+checks every minute.  psql ignores HTTP proxies and connects directly.
+
+    cat $XDG_RUNTIME_DIR/network-proxy/profile      # ministry or direct
+    herd status network-proxy-watcher
+    less $XDG_STATE_HOME/log/network-proxy-watcher.log
+
+If certificates are rejected with the VPN on, the ministry proxy re-signs
+HTTPS.  Do not disable verification: install the ministry root certificate,
+exported from Windows, and keep it out of this repository.
+
+
+Guix System image
+-----------------
+In Debian:
+
+    image=$(guix system image -t wsl2 configuration.scm)
+    mkdir -p /mnt/c/WSL && cp "$image" /mnt/c/WSL/guix.tar.gz
+
+In PowerShell:
+
+    wsl --import Guix C:\WSL\Guix C:\WSL\guix.tar.gz --version 2
+    wsl -d Guix
+
+Set a new password at once with `passwd': the initial one has its hash in this
+public repository.  Afterwards, from a clone inside Guix:
+
+    sudo -E guix system reconfigure configuration.scm
+
+A warning about kexec at the end is harmless: WSL provides the kernel.
+
+Keep Debian until a start after `wsl --shutdown' and a reconfigure both work:
+`wsl --unregister Debian' deletes all its files.
