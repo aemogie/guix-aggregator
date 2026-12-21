@@ -64,9 +64,12 @@
 
 (define cwd (dirname (current-filename)))
 
+;; The home of %user, not $HOME: `sudo guix system reconfigure' evaluates the
+;; home features too, with root's HOME.
 (define (find-home str)
   (let ((sane-str (if (string-prefix? "~" str)
-                      (string-append (getenv "HOME") (string-drop str 1))
+                      (string-append (passwd:dir (getpwnam %user))
+                                     (string-drop str 1))
                       str)))
     (if (file-exists? sane-str)
         sane-str
@@ -436,7 +439,8 @@ ARGS, one per ~a; ARGS may be strings, file-like objects or gexps."
             (default #f))
   (offload? machine-offload?                             ; boolean
             (default #f))
-  ;; Windows Subsystem for Linux: no disk, kernel or ssh daemon of its own.
+  ;; Windows Subsystem for Linux: no disk or kernel of its own, an ssh daemon
+  ;; reached only through a tunnel (feature-wsl-ssh-tunnel).
   (wsl? machine-wsl?                                     ; boolean
         (default #f))
   ;; Extra kernel configuration lines, as accepted by customize-linux's
@@ -521,7 +525,14 @@ ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL4eWCzw1QyKx2J5xvL5okysfIeFN6I+lCpUCTx5kUg0
             (guix-pubkey "\
 D4948F399C2E07238E6701F65F472D42AD86324C51D38A0FB48FA253D5A2F9AB"))
    (machine (name "wsl")
-            (wsl? #t))))
+            (wsl? #t)
+            ;; Logs into the others; only %wsl-tunnel-machine logs into it.
+            (ssh-host-key "\
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIP9BlnOGiBergTS3p2BwKDhJSJrc6fdlEgPYRDi6pM+y")
+            (ssh-privkey-location
+             (string-append "/home/" %user "/.local/share/ssh/id_ed25519"))
+            (ssh-pubkey "\
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILqZvQXjJJx6oW4345m9RWxq4VXYf0qEgcJp+RzWVGRL"))))
 
 (define (running-on-wsl?)
   (let ((file "/proc/sys/kernel/osrelease"))
@@ -1040,6 +1051,10 @@ PACKAGE when it's not available in the store.  Note that this procedure calls
         (port . ,(and=> (assoc-ref alist "Port") string->number))
         (user . ,(assoc-ref alist "Username")))))))
 
+;; Held by ssh-agent from ~/.local/share/ssh/id_sign.
+(define %git-sign-key
+  "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINd9BmbuU3HS6pbCzCe1IZGxaHHDJERXpQRZZiRkfL3a")
+
 (define (get-ssh-feature)
   (feature-ssh
    #:ssh-agent? #t
@@ -1052,9 +1067,40 @@ PACKAGE when it's not available in the store.  Note that this procedure calls
      '((include . "~/.cache/snakemake-guix-openstack/ssh_config")))
     (default-host "*")
     (default-options
-      '((address-family . "inet"))))
-   #:ssh-add-keys
-   (list (find-home "~/.local/share/ssh/id_sign"))))
+      '((address-family . "inet"))))))
+
+;; Like #:ssh-add-keys of feature-ssh, which runs ssh-add as soon as
+;; ssh-agent is spawned, often before its socket exists: the agent then
+;; stays empty.  Wait for the socket first.
+(define* (feature-ssh-add-keys
+          #:optional (keys (list (find-home "~/.local/share/ssh/id_sign"))))
+  (feature-custom-services
+   #:feature-name-prefix 'ssh-add-keys
+   #:home-services
+   (list
+    (simple-service
+     'ssh-add-keys (@ (gnu home services shepherd) home-shepherd-service-type)
+     (list
+      ((@ (gnu services shepherd) shepherd-service)
+       (documentation "Add keys to ssh-agent once its socket exists.")
+       (provision '(ssh-add-keys))
+       (requirement '(ssh-agent))
+       (modules '((shepherd support)))
+       (one-shot? #t)
+       (start
+        #~(lambda _
+            (let ((socket (string-append %user-runtime-dir
+                                         "/ssh-agent/socket")))
+              (let wait ((tries 20))
+                (unless (or (file-exists? socket) (zero? tries))
+                  (usleep 500000)
+                  (wait (1- tries))))
+              (zero? (apply system*
+                            "env" (string-append "SSH_AUTH_SOCK=" socket)
+                            #$(file-append (@ (gnu packages ssh)
+                                              openssh-sans-x)
+                                           "/bin/ssh-add")
+                            "-q" '#$keys)))))))))))
 
 
 ;;; Emacs
@@ -1448,8 +1494,26 @@ and the ministry domains directly.  Pass ARGS to feature-network-proxy."
             (ssh-via-proxy . ("github.com"))))
          args))
 
+(define (get-shell-features)
+  "Zsh, as the login shell too, on every machine.  `ssh host cmd' runs the
+login shell without a login: zsh then reads only .zshenv, and bash a .bashrc
+that returns before anything rde adds, so the home profile has to come from
+.zshenv for git, rsync or tmux to be found."
+  (list
+   (feature-zsh
+    #:enable-zsh-autosuggestions? #t
+    #:zshenv
+    '("if [ -f ~/.guix-home/profile/etc/profile ]; then . ~/.guix-home/profile/etc/profile; fi"))
+   (feature-bash)
+   (feature
+    (name 'login-shell)
+    (values
+     `((login-shell . ,(file-append (@ (gnu packages shells) zsh)
+                                    "/bin/zsh")))))))
+
 (define (get-base-features)
   (append
+   (get-shell-features)
    (list
     (feature-codegraph)
     (feature-rtk)
@@ -1524,11 +1588,6 @@ and the ministry domains directly.  Pass ARGS to feature-network-proxy."
      #:primary-paste-override? #t
      #:default-terminal? #f
      #:backup-terminal? #t)
-    (feature-zsh
-     #:enable-zsh-autosuggestions? #t
-     #:zshenv
-     '("if [ -f ~/.guix-home/profile/etc/profile ]; then . ~/.guix-home/profile/etc/profile; fi"))
-    (feature-bash)
     ;; (feature-transmission)
 
     (feature-compile)
@@ -1798,8 +1857,7 @@ and the ministry domains directly.  Pass ARGS to feature-network-proxy."
 
     (feature-git
      #:sign-commits? #t
-     #:git-sign-key
-     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINd9BmbuU3HS6pbCzCe1IZGxaHHDJERXpQRZZiRkfL3a"
+     #:git-sign-key %git-sign-key
      #:git-send-email? #t)
 
     (feature-xdg
@@ -1958,6 +2016,42 @@ and the ministry domains directly.  Pass ARGS to feature-network-proxy."
      (options
       `((identity-file . ,(machine-ssh-privkey-location (%current-machine))))))))
 
+;; ssh wsl, through the tunnel of feature-wsl-ssh-tunnel, which listens on
+;; the loopback of %wsl-tunnel-machine.  Its host key comes from %machines,
+;; under an alias that the other ports of localhost do not share.  It goes in
+;; the global known hosts: Host * already sets UserKnownHostsFile, and ssh
+;; keeps the first value it reads.
+(define (machine->wsl-ssh-host target-machine)
+  (ssh-host
+   (host (machine-name target-machine))
+   (options
+    `((host-name . "127.0.0.1")
+      (port . ,%wsl-ssh-port)
+      (host-key-alias . ,(machine-name target-machine))
+      (global-known-hosts-file
+       . ,(plain-file "wsl-known-hosts"
+                      (string-append (machine-name target-machine) " "
+                                     (machine-ssh-host-key target-machine)
+                                     "\n")))
+      (identity-file . ,(machine-ssh-privkey-location (%current-machine)))))))
+
+;; ssh <machine>.local with the key of the current machine.  WSL is not on
+;; the network: only %wsl-tunnel-machine reaches it, as ssh wsl.
+(define (feature-ssh-machines)
+  (define wsl-machines
+    (if (equal? (machine-name (%current-machine)) %wsl-tunnel-machine)
+        (map machine->wsl-ssh-host (filter machine-wsl? %machines))
+        '()))
+  (feature-custom-services
+   #:feature-name-prefix 'ssh-build-machines
+   #:home-services
+   (list
+    (simple-service 'local-ssh-machines home-ssh-service-type
+      (home-ssh-extension
+       (extra-config (append (map machine->ssh-host
+                                  (remove machine-wsl? %machines))
+                             wsl-machines)))))))
+
 (define* (get-deployable-machine target-machine-name
                                  #:key (integrate-he-in-os? #t))
   (let* ((this-machine (%current-machine))
@@ -2099,6 +2193,7 @@ and the ministry domains directly.  Pass ARGS to feature-network-proxy."
                 #:password-store-directory (string-append cwd "/files/pass")
                 #:remote-password-store-url "git@git.sr.ht:~ngraves/pass")
                (get-ssh-feature)
+               (feature-ssh-add-keys)
                (feature-custom-services
                 #:feature-name-prefix 'build-machines
                 #:system-services
@@ -2132,14 +2227,7 @@ and the ministry domains directly.  Pass ARGS to feature-network-proxy."
                          (@ (gnu packages ssh) openssh-sans-x))
                         (allow-empty-passwords? #t)
                         (password-authentication? #f)))))
-      (feature-custom-services
-       #:feature-name-prefix 'ssh-build-machines
-       #:home-services
-       (list
-        (simple-service 'local-ssh-machines home-ssh-service-type
-          (home-ssh-extension
-           (extra-config (map machine->ssh-host
-                              (remove machine-wsl? %machines)))))))
+      (feature-ssh-machines)
       (feature-custom-services
        #:feature-name-prefix 'build-machines-keys
        #:system-services
@@ -2153,8 +2241,14 @@ and the ministry domains directly.  Pass ARGS to feature-network-proxy."
 
 ;;; Windows Subsystem for Linux
 ;; The ministry Windows computer, see files/wsl/README.  It is managed by the
-;; ministry: no private key, password store or mail there, hence unsigned
-;; commits.
+;; ministry: no password store or mail there.  Besides its own key, which
+;; logs into the other machines, it holds id_sign and id_srht, copied by hand
+;; into ~/.local/share/ssh, to sign commits and push to sourcehut.
+
+;; The laptop logs into WSL through a tunnel that WSL opens to it, so that
+;; nothing listens on the network of the ministry computer.
+(define %wsl-tunnel-machine "20xwcto1ww")
+(define %wsl-ssh-port 2222)
 
 (define (get-wsl-initial-os)
   (let ((base ((@ (gnu system images wsl2) make-wsl-os) #:user %user)))
@@ -2169,10 +2263,29 @@ and the ministry domains directly.  Pass ARGS to feature-network-proxy."
                             (type "virtiofs")
                             (check? #f))))
       ;; rde adds the account itself.
-      (users (remove (lambda (account)
-                       (string=? ((@ (gnu system shadow) user-account-name) account)
-                                %user))
-                     (operating-system-users base))))))
+      (users (filter-map
+              (lambda (account)
+                (match ((@ (gnu system shadow) user-account-name) account)
+                  ((? (cut string=? <> %user)) #f)
+                  ("root" ((@ (gnu system shadow) user-account)
+                           (inherit account)
+                           (shell (wsl-root-shell))))
+                  (_ account)))
+              (operating-system-users base))))))
+
+(define (wsl-root-shell)
+  "Run the boot program of make-wsl-os from the user's home.  WSL starts it in
+root's home, which the user Shepherd inherits but cannot enter: any command
+it spawns then exits with 127.  Keep the directory of `wsl --cd'."
+  (program-file
+   "wsl-root-shell"
+   #~(begin
+       (when (string=? (getcwd) (passwd:dir (getpw 0)))
+         (chdir (passwd:dir (getpw #$%user))))
+       (apply execl
+              #$((@ (gnu system images wsl2) wsl-boot-program) %user)
+              "wsl-boot-program"
+              (cdr (command-line))))))
 
 (define (feature-wsl-base)
   "Replace feature-base-services on WSL, which has no console, udev or login
@@ -2197,8 +2310,32 @@ again those of make-wsl-os."
        #~(begin
            (use-modules (guix build utils))
            (mkdir-p "/run/user")))
+     ;; .local names of the other machines, as feature-networking #:mdns?.
+     ;; Mirrored networking lets multicast through, and avahi-daemon shares
+     ;; port 5353 with the mDNS responder of Windows.  Publish nothing: the
+     ;; ssh and sftp-ssh services of avahi would announce an sshd that only
+     ;; listens on loopback.
+     (service (@ (gnu services avahi) avahi-service-type)
+              ((@ (gnu services avahi) avahi-configuration)
+               (publish? #f)))
+     (service (@ (gnu services dbus) dbus-root-service-type))
+     ;; WSL brings the network up itself, but avahi-daemon and sshd wait for
+     ;; it.
+     (simple-service 'wsl-networking
+         (@ (gnu services shepherd) shepherd-root-service-type)
+       (list ((@ (gnu services shepherd) shepherd-service)
+              (documentation "Provide the network brought up by WSL.")
+              (provision '(networking loopback))
+              (one-shot? #t)
+              (start #~(const #t)))))
      (simple-service 'wsl-conf etc-service-type
-       `(("gai.conf" ,(local-file "files/wsl/gai.conf"))
+       `(;; Guix's curl has no default certificates.  /etc/environment points
+         ;; at them for PAM sessions only, not for `wsl -e' or the Shepherd.
+         ("gitconfig" ,(plain-file "gitconfig" "\
+[http]
+	sslCAInfo = /etc/ssl/certs/ca-certificates.crt
+"))
+         ("gai.conf" ,(local-file "files/wsl/gai.conf"))
          ("wsl.conf" ,(local-file "files/wsl/wsl.conf"))
          ("wsl-distribution.conf"
           ,(local-file "files/wsl/wsl-distribution.conf"))))))
@@ -2207,10 +2344,61 @@ again those of make-wsl-os."
    (name 'wsl-base)
    (values
     `((wsl-base . #t)
-      ;; No terminal emulator reads the SHELL set by feature-zsh.
-      (login-shell . ,(file-append (@ (gnu packages shells) zsh)
-                                   "/bin/zsh"))))
+      (name-service . ,(@ (gnu system nss) %mdns-host-lookup-nss))))
    (system-services-getter get-system-services)))
+
+(define (feature-wsl-ssh-tunnel)
+  "Run an ssh daemon that only accepts connections on loopback, for the key
+of %wsl-tunnel-machine, and keep the same port of that machine's loopback
+forwarded to it."
+  (define tunnel-machine
+    (find (lambda (in) (equal? (machine-name in) %wsl-tunnel-machine))
+          %machines))
+  (define port (number->string %wsl-ssh-port))
+  (feature-custom-services
+   #:feature-name-prefix 'wsl-ssh-tunnel
+   #:system-services
+   (list (service openssh-service-type
+                  (openssh-configuration
+                    (openssh (@ (gnu packages ssh) openssh-sans-x))
+                    (port-number %wsl-ssh-port)
+                    (password-authentication? #f)
+                    (authorized-keys
+                     `((,%user ,(plain-file
+                                 "tunnel-machine.pub"
+                                 (string-append
+                                  (machine-ssh-pubkey tunnel-machine)
+                                  "\n")))))
+                    ;; The Shepherd listens on every address for sshd, which
+                    ;; ListenAddress cannot narrow.
+                    (extra-content "\
+Match LocalAddress *,!127.0.0.1,!::1
+  DenyUsers *
+"))))
+   #:home-services
+   (list
+    (simple-service
+     'ssh-tunnel (@ (gnu home services shepherd) home-shepherd-service-type)
+     (list
+      ((@ (gnu services shepherd) shepherd-service)
+       (documentation
+        (string-append "Forward port " port " of " %wsl-tunnel-machine
+                       " to the ssh daemon of WSL."))
+       (provision '(ssh-tunnel))
+       (start
+        #~(make-forkexec-constructor
+           (list #$(file-append (@ (gnu packages ssh) openssh-sans-x)
+                                "/bin/ssh")
+                 "-N" "-o" "BatchMode=yes" "-o" "ExitOnForwardFailure=yes"
+                 "-o" "ConnectTimeout=10"
+                 "-o" "ServerAliveInterval=30" "-o" "ServerAliveCountMax=3"
+                 "-R" #$(string-append "127.0.0.1:" port ":127.0.0.1:" port)
+                 #$(string-append %wsl-tunnel-machine ".local"))))
+       (stop #~(make-kill-destructor))
+       ;; Retry every 30 seconds while the machine is away, which never
+       ;; reaches the limit of 5 respawns in 60 seconds.
+       (respawn-delay 30)
+       (respawn-limit #~'(5 . 60))))))))
 
 (define (get-wsl-features)
   (list
@@ -2234,10 +2422,24 @@ again those of make-wsl-os."
    ;; WSL has no NetworkManager: go through the proxy whenever it answers,
    ;; that is while the VPN is on.
    (feature-ministry-proxy '((any . #t)) #:network-manager #f)
-   (feature-zsh #:enable-zsh-autosuggestions? #t)
-   (feature-bash)
+   (feature-ssh
+    #:ssh-agent? #t
+    #:ssh-configuration
+    (home-ssh-configuration
+     (package (@ (gnu packages ssh) openssh-sans-x))
+     (user-known-hosts-file
+      (list (find-home "~/.local/share/ssh/known_hosts")))
+     (extra-config
+      (list (ssh-host
+             (host "git.sr.ht")
+             (options
+              '((identity-file . "~/.local/share/ssh/id_srht")
+                (identities-only . #t))))))))
+   (feature-ssh-add-keys)
+   (feature-ssh-machines)
+   (feature-wsl-ssh-tunnel)
    (feature-tmux)
-   (feature-git #:sign-commits? #f #:git-send-email? #f)
+   (feature-git #:git-sign-key %git-sign-key #:git-send-email? #f)
    ((@ (snakemake-guix features) feature-snakemake))
    (feature-xdg)
    (feature-base-packages
@@ -2260,7 +2462,7 @@ again those of make-wsl-os."
 (define (get-wsl-config)
   (rde-config
    (initial-os (get-wsl-initial-os))
-   (features (append %user-features (get-wsl-features)))
+   (features (append %user-features (get-shell-features) (get-wsl-features)))
    (integrate-he-in-os? #t)))
 
 (define* (get-default-config #:key (integrate-he-in-os? #f))

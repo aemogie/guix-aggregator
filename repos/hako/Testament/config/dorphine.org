@@ -69,6 +69,7 @@
                (delete gdm-service-type)
                ;; These services will be configured later.
                (delete console-font-service-type)
+               (delete elogind-service-type)
                (delete guix-service-type)
                (delete upower-service-type)
                (delete network-manager-service-type)
@@ -542,6 +543,13 @@ Generate passwordless ECC key:
 #+end_src
 
 ** Power Management
+*** elogind
+#+begin_src scheme :noweb-ref service
+  (service elogind-service-type
+    (elogind-configuration
+      (handle-lid-switch-external-power 'ignore)))
+#+end_src
+
 *** power-profiles-daemon
 #+begin_src scheme :noweb-ref service
   (service power-profiles-daemon-service-type)

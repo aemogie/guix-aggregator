@@ -90,9 +90,59 @@ In PowerShell:
 Set a new password at once with `passwd': the initial one has its hash in this
 public repository.  Afterwards, from a clone inside Guix:
 
-    sudo -E guix system reconfigure configuration.scm
+    sudo guix system reconfigure configuration.scm
+    sudo herd restart nscd
 
-A warning about kexec at the end is harmless: WSL provides the kernel.
+Without -E, so that root uses its own HOME, cache and git config.  The Shepherd
+does not restart nscd itself: .local names resolve only once it reloads
+nsswitch.conf, after the first reconfigure with avahi.  A warning about kexec
+at the end is harmless: WSL provides the kernel.
+
+`guix pull' alone follows %default-channels: use `guix submodule pull'.
 
 Keep Debian until a start after `wsl --shutdown' and a reconfigure both work:
 `wsl --unregister Debian' deletes all its files.
+
+
+Keys (Guix System)
+------------------
+The wsl key of %machines logs into the other machines, which accept it after a
+`git pull' and a home reconfigure there:
+
+    ssh-keygen -t ed25519 -C graves@wsl -N '' -f ~/.local/share/ssh/id_ed25519
+
+Commits are signed with id_sign, and git.sr.ht is reached with id_srht.  Copy
+both (and their .pub) and known_hosts from a removable drive, never into this
+repository.  Guix's mount does not find the drvfs helper, so call it directly:
+
+    sudo mkdir -p /mnt/d
+    sudo /sbin/mount.drvfs D: /mnt/d -o metadata,uid=1000,gid=998,umask=077
+    install -m 600 /mnt/d/ssh/ssh/id_sign /mnt/d/ssh/ssh/id_srht \
+        ~/.local/share/ssh/
+    install -m 644 /mnt/d/ssh/ssh/id_sign.pub /mnt/d/ssh/ssh/id_srht.pub \
+        /mnt/d/ssh/ssh/known_hosts ~/.local/share/ssh/
+    sudo umount /mnt/d
+    herd restart ssh-add-keys
+    git remote set-url --push origin git@git.sr.ht:~ngraves/dotfiles
+
+Shells started before the home reconfigure lack SSH_AUTH_SOCK:
+
+    export SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/ssh-agent/socket
+
+
+From the laptop
+---------------
+Nothing listens on the network of the ministry computer.  WSL runs sshd on
+port 2222, refusing connections not made on loopback, and the ssh-tunnel
+service forwards port 2222 of the laptop's loopback to it.  It retries every
+30 seconds while the laptop is away.  On the laptop:
+
+    ssh wsl
+
+On WSL, check the tunnel and the daemon with:
+
+    herd status ssh-tunnel
+    sudo herd status ssh-daemon
+
+After a new image, record the host key of /etc/ssh/ssh_host_ed25519_key.pub
+as the ssh-host-key of wsl in %machines: the laptop checks it.
