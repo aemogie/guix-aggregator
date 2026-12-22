@@ -329,6 +329,7 @@ different level headings will have different size."
       emacs-f-name
       config
       `((autoload 'modus-themes-with-colors "modus-themes" nil nil 'macro)
+        (autoload 'modus-themes-get-current-theme "modus-themes")
 
         (defgroup rde-modus-themes nil
           "Configuration related to `modus-themes'."
