@@ -7,6 +7,7 @@
   #:use-module (nongnu packages linux)
   #:use-module (nongnu system linux-initrd)
 
+  #:use-module (anon packages my-packages)
   #:use-module (anon services basic))
 
 (use-package-modules audio
@@ -66,27 +67,21 @@
    (timezone "America/New_York")
    (keyboard-layout (keyboard-layout "us" "dvp"))
    (host-name "portandum")
-   
+
    ;; The list of user accounts ('root' is implicit).
    (users (cons* (user-account
   		  (name "kyle")
   		  (comment "Kyle O.")
   		  (group "users")
+                  (shell (file-append zsh "/bin/zsh"))
   		  (home-directory "/home/kyle")
   		  (supplementary-groups '("wheel" "netdev" "audio" "video")))
   		 %base-user-accounts))
-   
-   (packages (cons* bluez
-                    btop
-  		    cryptsetup
-  		    curl
-  		    ;; emacs
-  		    git
-  		    neovim
-  		    %base-packages))
-   
+
+   (packages %system-packages)
+
    (services %basic-services)
-   
+
    (bootloader (bootloader-configuration
   		(bootloader grub-efi-bootloader)
   		(targets (list "/boot/efi"))
@@ -104,7 +99,7 @@
   				   "2d94777b-f19a-4b5d-9012-e41c38eaba88"))
   			  (target "root")
   			  (type luks-device-mapping))))
-   
+
    ;; The list of file systems that get "mounted".  The unique
    ;; file system identifiers there ("UUIDs") can be obtained
    ;; by running 'blkid' in a terminal.
@@ -113,12 +108,12 @@
   			 (device "/dev/mapper/home")
   			 (type "ext4")
   			 (dependencies mapped-devices))
-  		        (file-system
+  			(file-system
   			 (mount-point "/")
   			 (device "/dev/mapper/root")
   			 (type "ext4")
   			 (dependencies mapped-devices))
-  		        (file-system
+  			(file-system
   			 (mount-point "/boot/efi")
   			 (device (uuid "E22D-5849"
   				       'fat32))

@@ -31,7 +31,7 @@
 
 (define-configuration/no-serialization home-foot-server
   (display
-   (string "wayland-0")
+   (string (getenv "WAYLAND_DISPLAY"))
    "Wayland display to run the server on.")
   (config-file
    (file-like (plain-file "foot.ini" ""))

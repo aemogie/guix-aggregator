@@ -1,18 +1,20 @@
 (define-module (anon packages my-packages)
   #:use-module (gnu)
   #:use-module (guix)
+
   #:use-module (nongnu packages editors)
+  #:use-module (nongnu packages productivity)
 
-  #:use-module (anon packages fonts)
-  #:use-module (anon packages texlab)
-  #:use-module (anon packages textutils)
+  ;; #:use-module (anon packages texlab)
 
-  #:export (%wm-packages %tree-sitter-langs %lang-servers %emacs-metapackage))
+  #:export (%home-packages %system-packages))
 
 (use-package-modules admin
-                     chromium
                      compression
+                     chromium
                      cups
+                     curl
+                     cryptsetup
                      ebook
                      emacs
                      emacs-xyz
@@ -27,27 +29,37 @@
                      inkscape
                      kde-graphics
                      kde-multimedia
-                     librewolf
                      linux
+                     librewolf
                      node
                      package-management
                      password-utils
                      pdf
                      pulseaudio
+                     python
                      python-xyz
                      qt
+                     rust-apps
                      shells
                      shellutils
                      sync
                      terminals
-					 tex
+                     tex
                      tree-sitter
                      video
                      vim
+                     version-control
+                     virtualization
+                     vpn
                      web-browsers
-                     wm
+                     window-management
                      xdisorg
                      xorg)
+
+(define %browser-packages
+  (list librewolf
+        ungoogled-chromium
+        qutebrowser))
 
 (define %wm-packages
   (list sway
@@ -61,75 +73,97 @@
         waybar
         kanshi
         brightnessctl))
-;; wofi
-;; bemenu))
 
-(define %tree-sitter-langs
-  (list tree-sitter-elisp
-        tree-sitter-latex
-        tree-sitter-lua
-        tree-sitter-python
-        tree-sitter-scheme))
-
-(define %lang-servers
-  (list python-lsp-server))
-
-(define %emacs-metapackage
-  (append (list emacs-pgtk emacs-guix emacs-vterm tree-sitter tree-sitter-cli)
-          ;; tree-sitter grammars to install
-          %tree-sitter-langs
-          ;; language servers to install
-          %lang-servers))
-
-(define %flatpak-xdg-packages
+(define %flatpak-packages
   (list flatpak
-		xdg-utils
-		xdg-desktop-portal
-		xdg-desktop-portal-wlr
-		flatpak-xdg-utils
-		xdg-dbus-proxy
-		shared-mime-info
-		(list glib "bin")))
+        xdg-desktop-portal
+        xdg-desktop-portal-wlr
+	    xdg-desktop-portal-gtk
+        xdg-utils
+        flatpak-xdg-utils
+        xdg-dbus-proxy
+        shared-mime-info
+        (list glib "bin")))
 
-(define %tex-metapackage
-    (list texlive-scheme-basic
-        texlive-collection-latexrecommended
-        texlive-collection-fontsrecommended
+;; (define %document-prep-packages
+;;   ;; (list texlive-scheme-full texlive-biber))
+;;   (list tectonic-0.17.0 texlive-latexpand texlive-latexdiff))
 
-        texlive-algorithmicx
-        texlive-algorithms
-        texlive-bbm
-        texlive-bbm-macros
-        texlive-cancel
-        texlive-cleveref
-        texlive-emptypage
-        texlive-enumitem
-        texlive-environ
-        texlive-ifmtarg
-        texlive-import
-        texlive-latexindent
-        texlive-latexmk
-        texlive-manfnt
-        texlive-mdframed
-        texlive-multirow
-        texlive-needspace
-        texlive-pdfcol
-        texlive-pgfplots
-        texlive-silence
-        texlive-siunitx
-        texlive-stmaryrd
-        texlive-systeme
-        texlive-tcolorbox
-        texlive-thmtools
-        texlive-tikz-cd
-        texlive-titlesec
-        texlive-todonotes
-        texlive-transparent
-        texlive-ulem
-        texlive-xifthen
-        texlive-xstring
-        texlive-zref))
+(define %home-packages
+  (append
+   (list unzip
+         
+         ;; zsh
+         zsh-autosuggestions
+         zsh-completions
+         zsh-syntax-highlighting
 
-(define %desktop-home-packages)
+         ;; dev tools
+	 stow
+         node
 
-(define %system-packages)
+         ;; media
+         inkscape
+         imv
+         ffmpeg
+         mpv
+
+         ;; xwayland
+         xorg-server-xwayland
+
+         ;; password manager
+         gnupg
+         ;; pinentry-emacs
+         password-store
+
+         ;; font
+         font-nerd-jetbrains-mono
+         font-adobe-source-han-sans
+         font-google-noto-emoji
+
+         ;; books, pdf & djvu
+         zathura
+         zathura-djvu
+         zathura-pdf-mupdf
+         okular
+         calibre
+
+         ;; clipboard xclip
+         wl-clipboard
+
+         ;; sync
+         rclone
+
+         ;; sound
+         pipewire
+         wireplumber-minimal
+         pulsemixer
+
+         ;; appearance
+         gnome-themes-extra
+         adwaita-icon-theme
+
+         ;; chinese language input
+         fcitx5
+         fcitx5-chinese-addons
+         fcitx5-configtool
+         fcitx5-gtk
+         fcitx5-qt
+
+         ;; printers & scanners
+         hplip
+
+         ;; networking
+         openvpn
+         network-manager-openvpn) %browser-packages %flatpak-packages))
+
+(define %system-packages
+  (append
+   (list bluez
+         btop
+         cryptsetup
+         curl
+         git
+         vim
+         zsh)
+   %base-packages))

@@ -77,8 +77,8 @@
                     curl
                     ;; emacs-no-x-toolkit
                     git
-                    neovim
                     nix
+                    vim
                     %base-packages))
 
    (services %basic-services)

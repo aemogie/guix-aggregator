@@ -42,7 +42,6 @@
   #:use-module (gnu packages xorg)
   #:use-module (srfi srfi-1))
 
-
 ;; Newer utf8proc depends on julia for tests.  Since julia also depends on
 ;; utf8proc, a dependency cycle is created.  This bootstrap variant of utf8proc
 ;; disables tests.

@@ -25,7 +25,6 @@
   #:use-module (guix diagnostics)
   #:use-module (guix gexp)
   #:use-module (guix i18n)
-  #:use-module ((guix utils) #:select (current-source-directory))
   #:use-module (srfi srfi-1)
   #:use-module (ice-9 ftw)
   #:use-module (ice-9 match)
@@ -45,8 +44,11 @@
 (define %home-dotfiles-excluded
   '(".*~"
     ".*\\.swp"
+    "\\.git"
     "\\.git/.*"
-    "\\.gitignore"))
+    "\\.gitignore"
+    ;; Neovim is owned by Home Manager's wrapped package.
+    "\\.config/nvim(/.*)?"))
 
 (define %home-dotfiles-layouts
   '(plain stow))
@@ -67,10 +69,9 @@ or 'stow, but ~a was found.")
 
 (define-configuration/no-serialization home-dotfiles-configuration
   (source-directory
-   (string (current-source-directory))
-   "The path where dotfile directories are resolved.  By default dotfile
-directories are resolved relative the source location where
-@code{home-dotfiles-configuration} appears.")
+   (string ".")
+   "The path where relative dotfile directories are resolved.  It defaults to
+the current working directory.")
   (layout
    (symbol 'plain)
    "The intended layout of the specified @code{directory}.  It can be either

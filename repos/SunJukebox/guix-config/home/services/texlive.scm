@@ -18,6 +18,7 @@
         texlive-algorithms
         texlive-bbm
         texlive-bbm-macros
+		texlive-biblatex
         texlive-cancel
         texlive-cleveref
         texlive-emptypage
@@ -28,6 +29,7 @@
         texlive-latexindent
         texlive-latexmk
         texlive-manfnt
+		texlive-moderncv
         texlive-mdframed
         texlive-multirow
         texlive-needspace

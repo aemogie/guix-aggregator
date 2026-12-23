@@ -1,3 +1,0 @@
-[submodule "files/.config/nvim"]
-	path = files/.config/nvim
-	url = https://github.com/SunJukebox/nvim-conf
