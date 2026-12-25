@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright © 2026 Hilton Chain <hako@ultrarare.space>
 #+TITLE: Emacs
-#+PROPERTY: header-args :mkdirp yes :noweb-prefix no
 
 [[https://orgmode.org/manual/Library-of-Babel.html][Library of Babel]] doesn't support [[https://orgmode.org/manual/Noweb-Reference-Syntax.html][noweb reference]], use =name= keyword as a
 workaround.
@@ -56,7 +55,8 @@ a functional setup with fish login shell.
     `(("emacs/init.el" ,(local-file <<testament-path("tangled/emacs/emacs-init.el")>>))))
 #+end_src
 
-#+begin_src elisp :noweb yes :tangle ../../tangled/emacs/emacs-init.el
+#+name: emacs-init.el
+#+begin_src elisp :noweb yes
   ;;; -*- lexical-binding: t -*-
 
   ;; For Emacs 31.

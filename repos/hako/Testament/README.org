@@ -34,7 +34,7 @@ Example BLUE usage in this repository:
 - Configure [[https://guix.gnu.org/manual/devel/en/html_node/Substitutes.html][substitute servers]]:
 
 #+begin_src bash
-  blue --fresh-store configure URL='https://bordeaux.guix.gnu.org https://ci.guix.gnu.org'
+  blue configure URL='https://bordeaux.guix.gnu.org https://ci.guix.gnu.org'
 #+end_src
 
 - Variables can also be set temporarily:

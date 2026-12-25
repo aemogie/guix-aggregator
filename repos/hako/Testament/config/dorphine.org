@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright © 2022-2026 Hilton Chain <hako@ultrarare.space>
 #+TITLE: dorphine
-#+PROPERTY: header-args :mkdirp yes :noweb-prefix no
 
 #+html: <img src="https://s3.boiledscript.com/misskey/ae051ad1-8c5c-4f49-b995-88f6a93085d5.png">
 
 ** Guix System
-#+begin_src scheme :tangle ../tangled/dorphine/dorphine.scm :noweb yes
+#+name: dorphine.scm
+#+begin_src scheme :noweb yes
   (use-modules <<module>>)
 
   (define nvidia-transform
@@ -586,7 +586,8 @@ Generate passwordless ECC key:
       (ruleset (local-file <<testament-path("tangled/dorphine/dorphine.nftables")>>))))
 #+end_src
 
-#+begin_src nftables :noweb yes :tangle ../tangled/dorphine/dorphine.nftables
+#+name: dorphine.nftables
+#+begin_src nftables :noweb yes
   flush ruleset
 
   table inet filter {
@@ -1005,8 +1006,8 @@ Generate passwordless ECC key:
                   ("on-click-right" . #$wlogout)))))))))
 #+end_src
 
-
-#+begin_src css :tangle ../tangled/dorphine/dotfiles/.config/waybar/style.css
+#+name: dotfiles/.config/waybar/style.css
+#+begin_src css
   /* https://github.com/rose-pine/waybar/blob/main/rose-pine-dawn.css */
   @define-color base            #faf4ed;
   @define-color surface         #fffaf3;
@@ -1099,7 +1100,8 @@ Generate passwordless ECC key:
   (service ros:home-mako-service-type)
 #+end_src
 
-#+begin_src conf :tangle ../tangled/dorphine/dotfiles/.config/mako/config
+#+name: dotfiles/.config/mako/config
+#+begin_src conf
   font=Sans
   border-radius=5
 
@@ -1184,7 +1186,8 @@ Generate passwordless ECC key:
   "xdg-desktop-portal-gtk"
 #+end_src
 
-#+begin_src conf :tangle ../tangled/dorphine/dotfiles/.config/xdg-desktop-portal/niri-portals.conf
+#+name: dotfiles/.config/xdg-desktop-portal/niri-portals.conf
+#+begin_src conf
   [preferred]
   default=gnome;gtk;
   org.freedesktop.impl.portal.Access=gtk;
@@ -1611,7 +1614,8 @@ See [[file:shared/emacs.org][shared/emacs.org]].
       (wayland-frontend? #t)))
 #+end_src
 
-#+begin_src conf :tangle ../tangled/dorphine/dotfiles/.config/fcitx5/config
+#+name: dotfiles/.config/fcitx5/config
+#+begin_src conf
   [Hotkey/TriggerKeys]
   0=Super+space
 
@@ -1622,7 +1626,8 @@ See [[file:shared/emacs.org][shared/emacs.org]].
 
 UI
 
-#+begin_src conf :tangle ../tangled/dorphine/dotfiles/.config/fcitx5/conf/classicui.conf
+#+name: dotfiles/.config/fcitx5/conf/classicui.conf
+#+begin_src conf
   Vertical Candidate List=False
   PerScreenDPI=True
   Theme=Material-Color-Teal
@@ -1634,7 +1639,8 @@ UI
 
 skk
 
-#+begin_src conf :tangle ../tangled/dorphine/dotfiles/.config/fcitx5/conf/skk.conf
+#+name: dotfiles/.config/fcitx5/conf/skk.conf
+#+begin_src conf
   Candidate Layout=Horizontal
   EggLikeNewLine=True
   NTriggersToShowCandWin=0
@@ -1662,7 +1668,8 @@ skk
   "git:send-email"
 #+end_src
 
-#+begin_src conf :tangle ../tangled/dorphine/dotfiles/.config/git/config
+#+name: dotfiles/.config/git/config
+#+begin_src conf
   [core]
           quotePath = false
   [init]
@@ -1693,6 +1700,10 @@ skk
   	pushInsteadOf = "https://gitlab.com/"
   [url "forgejo@git.guix.moe:"]
   	pushInsteadOf = "https://git.guix.moe/"
+
+  [alias]
+          pr-push  = "!f() { set -eo pipefail; topic=$1; branch=$2; shift; shift; git push origin $topic:refs/for/$branch/$topic -o force-push \"$@\"; }; f"
+          pr-apply = "!f() { set -eo pipefail; for id in $(git cherry HEAD pullreqs/$1 | cut -c2-); do git cherry-pick --signoff $id; done; git commit --amend --no-edit --trailer 'Merges: #'$1; }; f"
 #+end_src
 
 [[https://forgejo.org/docs/latest/user/agit-support/][AGit Workflow]] helpers.  Usage:
@@ -1702,19 +1713,14 @@ skk
   git pr-apply 233
 #+end_src
 
-#+begin_src conf :tangle ../tangled/dorphine/dotfiles/.config/git/config
-  [alias]
-  	pr-push  = "!f() { set -eo pipefail; topic=$1; branch=$2; shift; shift; git push origin $topic:refs/for/$branch/$topic -o force-push \"$@\"; }; f"
-  	pr-apply = "!f() { set -eo pipefail; for id in $(git cherry HEAD pullreqs/$1 | cut -c2-); do git cherry-pick --signoff $id; done; git commit --amend --no-edit --trailer 'Merges: #'$1; }; f"
-#+end_src
-
 Jujutsu:
 
 #+begin_src scheme :noweb-ref package-spec
   "jujutsu"
 #+end_src
 
-#+begin_src toml :tangle ../tangled/dorphine/dotfiles/.config/jj/config.toml
+#+name: dotfiles/.config/jj/config.toml
+#+begin_src toml
   [user]
   name = "Hilton Chain"
   email = "hako@ultrarare.space"
@@ -1811,7 +1817,8 @@ Make fonts available to Nix packages.
 
 Pin Nixpkgs to avoid networking requirement when using the wrappers.
 
-#+begin_src nix :tangle ../tangled/dorphine/nixpkgs.nix
+#+name: nixpkgs.nix
+#+begin_src nix
   (import (builtins.getFlake "github:NixOS/nixpkgs/da6dc0e7b26060f2f71ce3ef7088fb56ee44fa36") {})
 #+end_src
 
@@ -1928,7 +1935,8 @@ condition.  Disable one of them.
 #+end_src
 
 *** wget
-#+begin_src conf :tangle ../tangled/dorphine/dotfiles/.config/wgetrc
+#+name: dotfiles/.config/wgetrc
+#+begin_src conf
   hsts-file = /home/hako/.local/state/wget-hsts
 #+end_src
 

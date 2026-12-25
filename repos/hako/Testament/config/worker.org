@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright © 2025-2026 Hilton Chain <hako@ultrarare.space>
 #+TITLE: worker
-#+PROPERTY: header-args :mkdirp yes :noweb-prefix no
 
 ** Guix System
-#+begin_src scheme :tangle ../tangled/worker/worker.scm :noweb yes
+#+name: worker.scm
+#+begin_src scheme :noweb yes
   (use-modules <<module>>)
 
   (lambda (host-name system 32bit-support? workers bios-boot)

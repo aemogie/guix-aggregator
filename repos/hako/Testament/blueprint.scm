@@ -1,10 +1,10 @@
 ;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;; Copyright © 2026 Hilton Chain <hako@ultrarare.space>
 
-(use-modules (ice-9 format)
-             (ice-9 match)
+(use-modules (ice-9 match)
              (srfi srfi-1)
              (srfi srfi-19)
+             (srfi srfi-26)
              (srfi srfi-71)
              (blue build)
              (blue states)
@@ -16,8 +16,7 @@
              (blue types configuration)
              (blue types variable)
              (guix records)
-             (guix utils)
-             ((guix build utils) #:select (delete-file-recursively)))
+             (guix utils))
 
 
 ;;;
@@ -47,7 +46,7 @@
       ($ `("guix" ,@args))
       ($ `("guix" "time-machine" ,%substitute-urls
            "-C" ,@(if use-guix-fork?
-                      '("channels-fork.lock" "--disable-authentication")
+                      '("channels-fork.lock" "--disable-authentication" "--unsafe-channel-evaluation")
                       (list channels))
            "--" ,@args))))
 
@@ -56,18 +55,14 @@
 
 
 (define (build-header action target)
-  (format #f "~a~/~a" action target))
+  (format #f "~a\t~a" action target))
 (define (print-header action target)
-  (format (current-output-port) "~/~a~%" (build-header action target)))
+  (format (current-output-port) "\t~a~%" (build-header action target)))
 
-(define (config-source name)
-  (format #f "config/~a.org" name))
-(define (config-output name)
-  (format #f "tangled/~a" (basename name)))
 (define (config-path name)
   (format #f "tangled/~a/~a.scm" (basename name) (basename name)))
 (define (config-deploy name)
-  (format #f "deploy/~a.scm" name))
+  (format #f "deploy/~a.scm" (basename name)))
 
 (define (image-source name)
   (format #f "config/live/~a.scm" name))
@@ -85,30 +80,14 @@
 (define-blue-class <literate-buildable>
   (inherit <buildable>)
   (constructor literate-buildable)
-  (predicate literate-buildable?))
-
-(define-blue-method (clean! (this <literate-buildable>))
-  (define (%clean file)
-    (when (file-exists? file)
-      (print-header "RM" file)
-      (unless (dry-build?)
-        (delete-file-recursively file))))
-
-  (for-each clean! (ask-inputs this))
-  (for-each clean! (ask-requirements this))
-  (let ((files (ask-outputs this)))
-    (for-each
-     (match-lambda
-       ((? string? file)
-        (%clean file))
-       ((name . file)
-        (%clean file))
-       (_ #f))
-     files)))
+  (predicate literate-buildable?)
+  (fields
+   (name
+    (getter literate-buildable-name))))
 
 (define-blue-method (ask-build-manifest (this <literate-buildable>)
-                                        (_ <list>)
-                                        (output <string>))
+                                        (_inputs <list>)
+                                        (outputs <list>))
   (define-values (inputs source)
     (let ((inputs source (partition literate-buildable? (ask-inputs this))))
       (values inputs (first source))))
@@ -124,14 +103,22 @@
         (else '())))
      lst))
 
+  (define (output->block-name output)
+    "$PWD/tangled/dorphine/dorphine.scm -> dorphine.scm"
+    (let* ((tangled-dir (in-vicinity (getcwd) "tangled"))
+           (stripped (substring output (1+ (string-length tangled-dir))))
+           (block-name (substring stripped (1+ (string-index stripped #\/)))))
+      block-name))
+
   (make-build-manifest
-   (build-header "TANGLE" output)
+   (build-header "TANGLE" (literate-buildable-name this))
    (lambda ()
      ($emacs
       `("--quick" "--batch"
         "--load" "ob-tangle"
         "--load" "ob-lob"
         "--load" "project"
+        "--eval" "(add-to-list 'org-babel-default-header-args '(:noweb-prefix . \"no\"))"
         "--eval" "(setopt org-babel-load-languages '((emacs-lisp . t)))"
         "--eval" "(setopt org-confirm-babel-evaluate nil)"
         "--eval" "(setopt org-id-track-globally nil)"
@@ -168,8 +155,17 @@
            (lambda (dependency)
              (list "--eval" (format #f "(org-babel-lob-ingest ~s)" dependency)))
            (library-of-babel inputs))
-        "--eval" ,(format #f "(org-babel-tangle-file ~s)" source)))
-     ($ `("touch" ,output)))))
+        "--eval"
+        ,(call-with-output-string
+           (lambda (port)
+             (write
+              `(with-current-buffer (find-file-noselect ,source)
+                 ,@(append-map
+                    (lambda (output)
+                      `((goto-char (org-babel-find-named-block ,(output->block-name output)))
+                        (org-babel-tangle '(4) ,output)))
+                    outputs))
+              port))))))))
 
 
 ;;;
@@ -188,67 +184,135 @@
                   (default #t))
   (use-guix-fork? literate-config-use-guix-fork?
                   (default #f))
-  (dependencies   literate-config-dependencies
+  (source         literate-config-source)
+  (inputs         literate-config-inputs
+                  (default '()))
+  (outputs        literate-config-outputs
                   (default '())))
 
 (define literate-config->buildable
   (match-record-lambda <literate-config>
-      (name dependencies)
+      (name source inputs outputs)
     (literate-buildable
-     (inputs (cons (config-source name) dependencies))
-     (outputs (config-output name)))))
+     (name name)
+     (inputs (cons source inputs))
+     (outputs outputs))))
 
 (define %shared-config-common
   (literate-config->buildable
    (literate-config
-    (name "shared/common"))))
+    (name "shared/common")
+    (source "config/shared/common.org"))))
+
 (define %shared-config-caddy
   (literate-config->buildable
    (literate-config
-    (name "shared/caddy"))))
+    (name "shared/caddy")
+    (source "config/shared/caddy.org"))))
+
 (define %shared-config-emacs
   (literate-config->buildable
    (literate-config
     (name "shared/emacs")
-    (dependencies
-     (list %shared-config-common)))))
+    (source "config/shared/emacs.org")
+    (inputs
+     (list %shared-config-common))
+    (outputs
+     (map (cut in-vicinity "tangled/emacs" <>)
+          '("emacs-init.el"))))))
 
 (define %systems
   (list (literate-config
          (name "ignamma")
-         (dependencies
-          (list %shared-config-common)))
+         (source "config/ignamma.org")
+         (inputs
+          (list %shared-config-common))
+         (outputs
+          (map (cut in-vicinity "tangled/ignamma" <>)
+               '("ignamma.scm"
+                 "ignamma.nftables"))))
+
         (literate-config
          (name "involemi")
-         (dependencies
+         (source "config/involemi.org")
+         (inputs
           (list %shared-config-common
-                %shared-config-caddy)))
+                %shared-config-caddy))
+         (outputs
+          (map (cut in-vicinity "tangled/involemi" <>)
+               '("involemi.scm"
+                 "involemi.caddyfile"
+                 "involemi.nftables"
+                 "mail-crypt.conf"))))
+
         (literate-config
          (name "worker")
-         (build? #f))
+         (build? #f)
+         (source "config/worker.org")
+         (outputs
+          (map (cut in-vicinity "tangled/worker" <>)
+               '("worker.scm"))))
+
         (literate-config
          (name "chapra")
          (use-guix-fork? #t)
-         (dependencies
+         (source "config/chapra.org")
+         (inputs
           (list %shared-config-common
-                %shared-config-caddy)))
+                %shared-config-caddy))
+         (outputs
+          (map (cut in-vicinity "tangled/chapra" <>)
+               '("chapra.scm"
+                 "chapra.caddyfile"
+                 "chapra.nftables"))))
+
         (literate-config
          (name "dorphine")
          (use-guix-fork? #t)
-         (dependencies
+         (source "config/dorphine.org")
+         (inputs
           (list %shared-config-common
-                %shared-config-emacs)))
+                %shared-config-emacs))
+         (outputs
+          (map (cut in-vicinity "tangled/dorphine" <>)
+               '("dorphine.scm"
+                 "dorphine.nftables"
+                 "nixpkgs.nix"
+                 "dotfiles/.config/fcitx5/conf/classicui.conf"
+                 "dotfiles/.config/fcitx5/conf/skk.conf"
+                 "dotfiles/.config/fcitx5/config"
+                 "dotfiles/.config/git/config"
+                 "dotfiles/.config/jj/config.toml"
+                 "dotfiles/.config/mako/config"
+                 "dotfiles/.config/waybar/style.css"
+                 "dotfiles/.config/wgetrc"
+                 "dotfiles/.config/xdg-desktop-portal/niri-portals.conf"))))
+
         (literate-config
          (name "nuporta")
          (use-guix-fork? #t)
-         (dependencies
-          (list %shared-config-common)))
+         (source "config/nuporta.org")
+         (inputs
+          (list %shared-config-common))
+         (outputs
+          (map (cut in-vicinity "tangled/nuporta" <>)
+               '("nuporta.scm"
+                 "nuporta.nftables"
+                 "nuporta.caddyfile"))))
+
         (literate-config
          (name "mirror")
          (build? #f)
-         (dependencies
+         (source "config/mirror.org")
+         (inputs
           (list %shared-config-common
-                %shared-config-caddy)))))
+                %shared-config-caddy))
+         (outputs
+          (map (cut in-vicinity "tangled/mirror" <>)
+               '("mirror.scm"
+                 "mirror.caddyfile"
+                 "cache-sg.caddyfile"
+                 "cache-us-lax.caddyfile"))))))
 
 (define %images
   '("minimal"

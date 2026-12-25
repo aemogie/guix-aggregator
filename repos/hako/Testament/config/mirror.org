@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright © 2025-2026 Hilton Chain <hako@ultrarare.space>
 #+TITLE: mirror
-#+PROPERTY: header-args :mkdirp yes :noweb-prefix no
 
 ** Guix System
-#+begin_src scheme :tangle ../tangled/mirror/mirror.scm :noweb yes
+#+name: mirror.scm
+#+begin_src scheme :noweb yes
   (use-modules <<module>>)
 
   (lambda (mirror-name bios-boot)
@@ -187,7 +187,8 @@ Authorized SSH keys.
 
 See [[file:shared/caddy.org][shared/caddy.org]].
 
-#+begin_src caddyfile :noweb yes :tangle ../tangled/mirror/mirror.caddyfile
+#+name: mirror.caddyfile
+#+begin_src caddyfile :noweb yes
   {
   	admin off
   	log {
@@ -221,7 +222,8 @@ See [[file:shared/caddy.org][shared/caddy.org]].
 #+end_src
 
 *** mirroring
-#+begin_src caddyfile :tangle ../tangled/mirror/cache-sg.caddyfile
+#+name: cache-sg.caddyfile
+#+begin_src caddyfile
   cache-sg.guix.moe, cache-hk.guix.moe {
   	import block_bots
 
@@ -242,7 +244,8 @@ See [[file:shared/caddy.org][shared/caddy.org]].
   }
 #+end_src
 
-#+begin_src caddyfile :tangle ../tangled/mirror/cache-us-lax.caddyfile
+#+name: cache-us-lax.caddyfile
+#+begin_src caddyfile
   cache-us-lax.guix.moe {
   	import block_bots
 

@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright © 2026 Hilton Chain <hako@ultrarare.space>
 #+TITLE: involemi
-#+PROPERTY: header-args :mkdirp yes :noweb-prefix no
 
 ** Guix System
-#+begin_src scheme :tangle ../tangled/involemi/involemi.scm :noweb yes
+#+name: involemi.scm
+#+begin_src scheme :noweb yes
   (use-modules <<module>>)
 
   (operating-system
@@ -154,7 +154,8 @@ Authorized SSH keys.
       (ruleset (local-file <<testament-path("tangled/involemi/involemi.nftables")>>))))
 #+end_src
 
-#+begin_src nftables :noweb yes :tangle ../tangled/involemi/involemi.nftables
+#+name: involemi.nftables
+#+begin_src nftables :noweb yes
   flush ruleset
 
   table inet filter {
@@ -287,7 +288,8 @@ Authorized SSH keys.
 
 See [[file:shared/caddy.org][shared/caddy.org]].
 
-#+begin_src caddyfile :noweb yes :tangle ../tangled/involemi/involemi.caddyfile
+#+name: involemi.caddyfile
+#+begin_src caddyfile :noweb yes
   {
   	admin off
   	dns cloudflare {file./run/secrets/cloudflare}
@@ -393,7 +395,8 @@ See [[file:shared/caddy.org][shared/caddy.org]].
          "--volume" "/run/secrets/docker-mailserver:/certs:ro"))))
 #+end_src
 
-#+begin_src conf :tangle ../tangled/involemi/mail-crypt.conf
+#+name: mail-crypt.conf
+#+begin_src conf
   mail_plugins {
     mail_crypt = yes
   }

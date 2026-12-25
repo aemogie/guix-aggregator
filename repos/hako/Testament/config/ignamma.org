@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright © 2025-2026 Hilton Chain <hako@ultrarare.space>
 #+TITLE: ignamma
-#+PROPERTY: header-args :mkdirp yes :noweb-prefix no
 
 ** Guix System
-#+begin_src scheme :tangle ../tangled/ignamma/ignamma.scm :noweb yes
+#+name: ignamma.scm
+#+begin_src scheme :noweb yes
   (use-modules <<module>>)
 
   (operating-system
@@ -180,7 +180,8 @@ Authorized SSH keys.
       (ruleset (local-file <<testament-path("tangled/ignamma/ignamma.nftables")>>))))
 #+end_src
 
-#+begin_src nftables :noweb yes :tangle ../tangled/ignamma/ignamma.nftables
+#+name: ignamma.nftables
+#+begin_src nftables :noweb yes
   flush ruleset
 
   table inet filter {
